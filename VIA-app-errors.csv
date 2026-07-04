@@ -1,0 +1,61 @@
+timestamp, productName, vendorId, productId, message
+08:00:19.780, Lucky65 V3, 0x342D, 0xE538, "Command Name: DYNAMIC_KEYMAP_GET_ENCODER
+Command: 20 0 0 0
+Response: 255 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
+08:00:19.784, Lucky65 V3, 0x342D, 0xE538, "Error: Receiving incorrect response for command
+    at KeyboardAPI._hidCommand (https://www.usevia.app/assets/index-459eb2c1.js:3:9407)
+    at async KeyboardAPI.flushQueue (https://www.usevia.app/assets/index-459eb2c1.js:3:8661)"
+08:00:19.800, Lucky65 V3, 0x342D, 0xE538, "Command Name: DYNAMIC_KEYMAP_GET_ENCODER
+Command: 20 0 0 1
+Response: 255 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
+08:00:19.802, Lucky65 V3, 0x342D, 0xE538, "Error: Receiving incorrect response for command
+    at KeyboardAPI._hidCommand (https://www.usevia.app/assets/index-459eb2c1.js:3:9407)
+    at async KeyboardAPI.flushQueue (https://www.usevia.app/assets/index-459eb2c1.js:3:8661)"
+08:00:19.821, Lucky65 V3, 0x342D, 0xE538, "Command Name: DYNAMIC_KEYMAP_GET_ENCODER
+Command: 20 1 0 0
+Response: 255 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
+08:00:19.822, Lucky65 V3, 0x342D, 0xE538, "Error: Receiving incorrect response for command
+    at KeyboardAPI._hidCommand (https://www.usevia.app/assets/index-459eb2c1.js:3:9407)
+    at async KeyboardAPI.flushQueue (https://www.usevia.app/assets/index-459eb2c1.js:3:8661)"
+08:00:19.854, Lucky65 V3, 0x342D, 0xE538, "Command Name: DYNAMIC_KEYMAP_GET_ENCODER
+Command: 20 1 0 1
+Response: 255 1 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
+08:00:19.856, Lucky65 V3, 0x342D, 0xE538, "Error: Receiving incorrect response for command
+    at KeyboardAPI._hidCommand (https://www.usevia.app/assets/index-459eb2c1.js:3:9407)
+    at async KeyboardAPI.flushQueue (https://www.usevia.app/assets/index-459eb2c1.js:3:8661)"
+08:00:19.890, Lucky65 V3, 0x342D, 0xE538, "Command Name: DYNAMIC_KEYMAP_GET_ENCODER
+Command: 20 2 0 0
+Response: 255 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
+08:00:19.892, Lucky65 V3, 0x342D, 0xE538, "Error: Receiving incorrect response for command
+    at KeyboardAPI._hidCommand (https://www.usevia.app/assets/index-459eb2c1.js:3:9407)
+    at async KeyboardAPI.flushQueue (https://www.usevia.app/assets/index-459eb2c1.js:3:8661)"
+08:00:19.917, Lucky65 V3, 0x342D, 0xE538, "Command Name: DYNAMIC_KEYMAP_GET_ENCODER
+Command: 20 2 0 1
+Response: 255 2 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
+08:00:19.919, Lucky65 V3, 0x342D, 0xE538, "Error: Receiving incorrect response for command
+    at KeyboardAPI._hidCommand (https://www.usevia.app/assets/index-459eb2c1.js:3:9407)
+    at async KeyboardAPI.flushQueue (https://www.usevia.app/assets/index-459eb2c1.js:3:8661)"
+08:00:19.927, Lucky65 V3, 0x342D, 0xE538, "Command Name: DYNAMIC_KEYMAP_GET_ENCODER
+Command: 20 3 0 0
+Response: 255 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
+08:00:19.929, Lucky65 V3, 0x342D, 0xE538, "Error: Receiving incorrect response for command
+    at KeyboardAPI._hidCommand (https://www.usevia.app/assets/index-459eb2c1.js:3:9407)
+    at async KeyboardAPI.flushQueue (https://www.usevia.app/assets/index-459eb2c1.js:3:8661)"
+08:00:19.945, Lucky65 V3, 0x342D, 0xE538, "Command Name: DYNAMIC_KEYMAP_GET_ENCODER
+Command: 20 3 0 1
+Response: 255 3 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
+08:00:19.947, Lucky65 V3, 0x342D, 0xE538, "Error: Receiving incorrect response for command
+    at KeyboardAPI._hidCommand (https://www.usevia.app/assets/index-459eb2c1.js:3:9407)
+    at async KeyboardAPI.flushQueue (https://www.usevia.app/assets/index-459eb2c1.js:3:8661)"
+08:00:19.953, Lucky65 V3, 0x342D, 0xE538, "Command Name: DYNAMIC_KEYMAP_GET_ENCODER
+Command: 20 4 0 0
+Response: 255 4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
+08:00:19.955, Lucky65 V3, 0x342D, 0xE538, "Error: Receiving incorrect response for command
+    at KeyboardAPI._hidCommand (https://www.usevia.app/assets/index-459eb2c1.js:3:9407)
+    at async KeyboardAPI.flushQueue (https://www.usevia.app/assets/index-459eb2c1.js:3:8661)"
+08:00:19.959, Lucky65 V3, 0x342D, 0xE538, "Command Name: DYNAMIC_KEYMAP_GET_ENCODER
+Command: 20 4 0 1
+Response: 255 4 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
+08:00:19.960, Lucky65 V3, 0x342D, 0xE538, "Error: Receiving incorrect response for command
+    at KeyboardAPI._hidCommand (https://www.usevia.app/assets/index-459eb2c1.js:3:9407)
+    at async KeyboardAPI.flushQueue (https://www.usevia.app/assets/index-459eb2c1.js:3:8661)"

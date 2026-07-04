@@ -1,0 +1,7 @@
+{
+    "userspace_version": "1.1",
+    "build_targets": [
+        ["lucky65/v3", "default"],
+        ["lucky65/v3", "via"]
+    ]
+}

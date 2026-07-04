@@ -1,0 +1,6 @@
+# Lucky65 V3 — QMK firmware (normal mode, raw HID for VIA DFU entry)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="342d", ATTRS{idProduct}=="e538", MODE="0666"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="342d", ATTRS{idProduct}=="e538", MODE="0666"
+
+# WB32 ROM DFU bootloader (flashing mode, 0x342D:0xDFA0)
+SUBSYSTEM=="usb", ATTRS{idVendor}=="342d", ATTRS{idProduct}=="dfa0", MODE="0666"

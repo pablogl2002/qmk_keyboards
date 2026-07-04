@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+import struct
+from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB, CS_OP_MEM, CS_OP_IMM
+from capstone import arm as A
+DATA = open("original_firmware.bin", "rb").read()
+BASE = 0x08000000; N = len(DATA)
+md = Cs(CS_ARCH_ARM, CS_MODE_THUMB); md.detail = True
+NAMES={0x40000000:"GPIOA",0x40000400:"GPIOB",0x40000800:"GPIOC",0x40000C00:"GPIOD",
+       0x40001400:"AFIO",0x40010C00:"RCC",0x40014000:"USB"}
+def u32(off): return struct.unpack_from("<I", DATA, off)[0]
+insns=[]; pos=0
+while pos<N:
+    d=list(md.disasm(DATA[pos:], BASE+pos))
+    if d: insns.extend(d); pos+=sum(i.size for i in d)
+    else: pos+=2
+def dump(lo,hi,label):
+    print(f"\n##### {label}: 0x{lo:08X}-0x{hi:08X} #####")
+    for i in insns:
+        if lo<=i.address<hi:
+            annot=""
+            if i.mnemonic=='ldr' and len(i.operands)==2:
+                d=i.operands[1]
+                if d.type==CS_OP_MEM and d.mem.base==A.ARM_REG_PC:
+                    la=((i.address+4)&~3)+d.mem.disp; fo=la-BASE
+                    if 0<=fo<N-3:
+                        v=u32(fo); nm=NAMES.get(v); annot=f"  ; =0x{v:08X}"+(f" [{nm}]" if nm else "")
+            if i.mnemonic in ('movw','movt') and len(i.operands)==2 and i.operands[1].type==CS_OP_IMM:
+                annot=f"  ; 0x{i.operands[1].imm:x}"
+            print(f"  0x{i.address:08X}: {i.mnemonic:8} {i.op_str}{annot}")
+dump(0x08003B70,0x08003C10,"16-iter loop + table-driven pin config")
+dump(0x08003C10,0x08003EA0,"GPIOC/AFIO init body")
