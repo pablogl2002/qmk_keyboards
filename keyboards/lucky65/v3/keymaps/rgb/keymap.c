@@ -58,43 +58,32 @@ const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {
  * @brief Power up the LED rail BEFORE ws2812_init() runs.
  *
  * Reverse-engineered from the original Lucky65 V3 firmware by disassembling
- * the stock binary and tracing the BSRR (bit-set/reset register) writes done
- * at startup. The original firmware toggles three pins with the classic
- * "reset-low then set-high" power-rail enable pattern:
+ * the stock binary and tracing BSRR (bit-set/reset) writes.
  *
- *   PB1  →  low briefly, then high   (RGB_DRIVER_EN — main LED power enable)
- *   PA8  →  low briefly, then high   (POWER_DCDC_EN — boost converter)
- *   PA9  →  high                     (secondary enable, e.g. gate driver)
+ * Bisective testing revealed:
+ *   - PB1 breaks USB enumeration (likely a mode-select/wireless pin)
+ *   - PA8 + PA9 together enabled LEDs when all three were driven high
+ *   - Therefore the LED power enable is PA8 and/or PA9, NOT PB1.
  *
- * None of these pins are in the matrix (matrix uses C0-C3, A6, B10-B14, A10,
- * C6-C9 for cols and A1-A4, C13 for rows), so setting them as static outputs
- * is safe and does not interfere with key scanning.
+ * The original firmware sequence is: RESET PA8 → SET PA8 → SET PA9.
+ * We replicate that here, without touching PB1.
  *
  * This function runs during keyboard_pre_init() -> keyboard_pre_init_user(),
  * which fires BEFORE keyboard_init() -> rgb_matrix_init() -> ws2812_init().
  */
 void keyboard_pre_init_user(void) {
-    /* --- Enable PB1 (RGB_DRIVER_EN) ---
-     * Original firmware: GPIOB->BSRR = 0x00020000 (RESET PB1 = drive low)
-     *                    GPIOB->BSRR = 0x00000002 (SET PB1   = drive high)
-     */
-    gpio_set_pin_output(B1);
-    gpio_write_pin_low(B1);
-    wait_ms(2);
-    gpio_write_pin_high(B1);
-
-    /* --- Enable PA8 (POWER_DCDC_EN) ---
-     * Original firmware: GPIOA->BSRR = 0x01000000 (RESET PA8 = drive low)
-     *                    GPIOA->BSRR = 0x00000100 (SET PA8   = drive high)
+    /* PA8 — LED power enable (DCDC boost or RGB EN).
+     * Original firmware: GPIOA->BSRR = 0x01000000 (RESET PA8)
+     *                    GPIOA->BSRR = 0x00000100 (SET   PA8)
      */
     gpio_set_pin_output(A8);
     gpio_write_pin_low(A8);
     wait_ms(2);
     gpio_write_pin_high(A8);
 
-    /* --- Enable PA9 (secondary enable / gate driver) ---
-     * Original firmware: GPIOA->BSRR = 0x00000200 (SET PA9 = drive high)
-     * No reset pulse — driven high immediately after PA8.
+    /* PA9 — secondary enable / gate driver.
+     * Original firmware: GPIOA->BSRR = 0x00000200 (SET PA9)
+     * Driven high immediately after PA8, no reset pulse.
      */
     gpio_set_pin_output(A9);
     gpio_write_pin_high(A9);
