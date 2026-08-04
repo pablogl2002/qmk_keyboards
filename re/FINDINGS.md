@@ -32,3 +32,31 @@ Method: capstone Thumb-2 disassembly + GPIO register tracing (see `re/`)
 - ROM DFU @ 0x1FFFE000 is immutable; firmware flashes to 0x08000000.
 - Recovery paths: (1) Host HID command 0x0B via `via_command_kb` (matrix-independent),
   (2) Bootmagic hold Esc, (3) QK_BOOT keycode, (4) VIA remap.
+
+## CH582F wireless module UART
+
+Reverse-engineered from `original_firmware.bin` by tracing UART3 base address
+(0x40008400) references and GPIOC AF7 pin configurations.
+
+**IMPORTANT**: WB32FQ95 memory map differs from STM32 — peripherals are at:
+- GPIOA = 0x40000000 (APB1 + 0x0000)
+- GPIOB = 0x40000400 (APB1 + 0x0400)
+- GPIOC = 0x40000800 (APB1 + 0x0800)
+- UART1 = 0x40003800 (APB1 + 0x3800)
+- UART2 = 0x40008000 (APB2 + 0x0000)
+- UART3 = 0x40008400 (APB2 + 0x0400)
+
+The original firmware uses **UART3** (not UART1) for CH582F communication:
+- **PC10 = TX** (AF7, push-pull, pull-up) — GPIOC pin 10 bitmask 0x400
+- **PC11 = RX** (AF7, push-pull, pull-up) — GPIOC pin 11 bitmask 0x800
+- Baud: 115200 (not found as literal; likely calculated from APB clock)
+- Config value: 0x382 = AF7, PP, PU, speed 0
+
+PC10/PC11 are NOT used by the matrix, encoder, or RGB — they're dedicated UART pins.
+
+**PA9 is NOT the UART TX** — it's a secondary LED power enable (GPIO output, set high
+in pre_init). The earlier assumption that PA9 was UART1 TX was incorrect.
+
+### PB1 note
+PB1 "breaks USB enumeration" when driven high — likely a USB power or mode-select
+pin. Not yet fully characterized. May need to be driven correctly for wireless mode.
