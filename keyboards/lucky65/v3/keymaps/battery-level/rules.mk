@@ -7,17 +7,12 @@ WS2812_DRIVER = custom
 CONSOLE_ENABLE = yes
 OPT_DEFS += -DWIRELESS_DEBUG
 
-# RAW HID endpoint for tools/battery_query.py (battery status query).
-# Shared EP is already enabled below, so RAW + CONSOLE coexist on the
-# 3-endpoint WB32 USB interface.
-RAW_ENABLE = yes
-
 # QMK battery framework — wired to the CH582F battery percent via the
 # custom driver in wireless/battery_custom.c. battery_init()/battery_task()
 # are called automatically by quantum/keyboard.c when BATTERY_ENABLE=yes.
 # With BATTERY_DRIVER=custom the driver source is NOT auto-added by
-# common_features.mk (only adc/vendor are), so we add it to SRC below
-# alongside the wireless driver it depends on (module.h / md_getp_bat()).
+# common_features.mk, so we add it to SRC below alongside the wireless
+# driver it depends on (module.h / md_getp_bat()).
 BATTERY_ENABLE = yes
 BATTERY_DRIVER = custom
 

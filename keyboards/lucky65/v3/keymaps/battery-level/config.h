@@ -30,10 +30,6 @@
 #define BAT_LEVEL_GOOD 41   /* >40%   -> white */
 #define BAT_LEVEL_WARN 21   /* <=40, >20% -> orange; <=20% -> red */
 
-/* Sample battery_get_percent() every 3s to match WLS_INQUIRY_BAT_TIME.
- * The default 30s is too stale for a live indicator. */
-#define BATTERY_SAMPLE_INTERVAL 3000
-
 /* SPI WS2812 — SPIM2 on PB15.
  * Divisor 24 = 3 MHz (72 MHz APB2 / 24). Matches the original Lucky65 V3
  * firmware. The WB32 BAUDR register accepts any 16-bit integer divisor.
