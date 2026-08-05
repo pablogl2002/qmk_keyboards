@@ -3,8 +3,6 @@
 
 #include QMK_KEYBOARD_H
 #include "wireless.h"
-#include "raw_hid.h"
-#include "battery.h"
 
 enum lucky65_v3_wl_keycodes {
     OUT_USB = SAFE_RANGE,
@@ -45,7 +43,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
      */
     [1] = LAYOUT(
         KC_GRV,  KC_F1,   KC_F2,   KC_F3,   KC_F4,   KC_F5,   KC_F6,   KC_F7,   KC_F8,   KC_F9,   KC_F10,  KC_F11,  KC_F12,  EE_CLR,  _______,
-        RM_TOGG, OUT_BT1, OUT_BT2, OUT_BT3, OUT_2G4, OUT_USB, DB_TOGG, _______, _______, _______, _______, _______, _______, RM_NEXT, _______,
+        RM_TOGG, OUT_BT1, OUT_BT2, OUT_BT3, OUT_2G4, OUT_USB, _______, _______, _______, _______, _______, _______, _______, RM_NEXT, _______,
         _______, BL_TOGG, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, RM_NEXT, _______, _______,
         _______, _______, _______, _______, _______, _______, KC_MPLY, KC_MUTE, _______, _______, _______, MO(4),   KC_VOLU, _______,
         WPAIR,   GU_TOGG, MO(3),   OUT_BT5, OUT_BT5, OUT_BT5, _______, _______, _______, _______, KC_MPRV, KC_VOLD, KC_MNXT
@@ -139,19 +137,8 @@ led_config_t g_led_config = {
 /* ------------------------------------------------------------------
  * Battery indicator on LEDs 0-7.
  *
- * Charging state (USB cable present):
- *   green pulse (1s on / 1s off) — distinguishes from the white "full"
- *   band. The CH582F module often reports 0 or a stale percent while on
- *   mains power, so the discharge band is NOT used while charging.
- *
- * Discharging (on battery, wireless transport):
- *   white  (> 40%), orange (> 20%), red (<= 20%).
- *
- * Charging is determined by:
- *   1. transport == TRANSPORT_USB  (keyboard powered by USB mains)
- *   2. MM_BAT_CABLE_PIN (B9) reads high (USB cable connected while on BT)
- * B9 polarity is unverified — define MM_BAT_CABLE_INVERT in config.h if
- * B9 is active-low. Use tools/battery_query.py to verify the raw B9 read.
+ * Color bands:  white  (> 40%), orange (> 20%), red (<= 20%).
+ * While charging (USB cable present on B9) the band color blinks.
  * ------------------------------------------------------------------ */
 #ifndef BAT_INDICATOR_LED_BEGIN
 #    define BAT_INDICATOR_LED_BEGIN 0
@@ -160,45 +147,29 @@ led_config_t g_led_config = {
 #    define BAT_INDICATOR_LED_COUNT 8
 #endif
 
-static bool battery_is_charging(void) {
-    bool charging = (get_transport() == TRANSPORT_USB);
-#ifdef MM_BAT_CABLE_PIN
-#    ifdef MM_BAT_CABLE_INVERT
-    if (!gpio_read_pin(MM_BAT_CABLE_PIN)) charging = true;
-#    else
-    if (gpio_read_pin(MM_BAT_CABLE_PIN)) charging = true;
-#    endif
-#endif
-    return charging;
-}
-
 static void battery_indicator_render(uint8_t led_min, uint8_t led_max) {
-    /* Use the documented battery_get_percent() API, which is fed by the
-     * custom driver in wireless/battery_custom.c -> *md_getp_bat(). */
-    uint8_t level = battery_get_percent();
+    /* Read the live module percent (updated every WLS_INQUIRY_BAT_TIME
+     * by wireless_task()), rather than battery_get_percent() which is
+     * re-sampled only every BATTERY_SAMPLE_INTERVAL (30s). */
+    uint8_t level = *md_getp_bat();
 
     uint8_t r, g, b;
-
-    if (battery_is_charging()) {
-        /* Green pulse while charging (1s on / 1s off). */
-        if ((timer_read() % 2000) < 1000) {
-            r = 0; g = 255; b = 0;   /* green */
-        } else {
-            r = 0; g = 0;   b = 0;   /* off */
-        }
+    if (level > 40) {
+        r = 255; g = 255; b = 255; /* white */
+    } else if (level > 20) {
+        r = 255; g = 165; b = 0;   /* orange */
     } else {
-        /* Discharging: color band by percent. Only light up once the
-         * module has actually reported a level (0 is the "on mains"
-         * sentinel from the CH582F, not a real 0%). */
-        if (level == 100) {
-            r = 255; g = 0; b = 0;   /* off */
-        } else if (level > BAT_LEVEL_GOOD) {
-            r = 0; g = 0; b = 0; /* white */
-        } else if (level > BAT_LEVEL_WARN) {
-            r = 255; g = 165; b = 0;   /* orange */
-        } else {
-            r = 255; g = 0;   b = 0;   /* red */
-        }
+        r = 255; g = 0;   b = 0;   /* red */
+    }
+
+    bool charging = false;
+#ifdef MM_BAT_CABLE_PIN
+    charging = gpio_read_pin(MM_BAT_CABLE_PIN);
+#endif
+
+    /* blink while charging (0.5 s on / 0.5 s off) */
+    if (charging && (timer_read() % 1000) < 500) {
+        r = g = b = 0;
     }
 
     for (uint8_t i = BAT_INDICATOR_LED_BEGIN; i < BAT_INDICATOR_LED_BEGIN + BAT_INDICATOR_LED_COUNT; i++) {
@@ -208,65 +179,8 @@ static void battery_indicator_render(uint8_t led_min, uint8_t led_max) {
     }
 }
 
-/* ------------------------------------------------------------------
- * Number-row battery bar (Fn held => Fn+Space style display).
- *
- * While the Fn layer (1 or 3) is held, the number keys 1-0 render as a
- * 10-segment bar, each segment ~10%:
- *
- *   discharging:  ceil(percent/10) segments in red (KC_1 = lowest)
- *   charging:     all segments in a green pulse (sweep)
- *   no reading:   nothing (percent 0 is the mains sentinel)
- *
- * Number keys 1-0 map to LED indices 9-18 (matrix row 0, cols 1-10).
- * ------------------------------------------------------------------ */
-#define BAT_NUM_BAR_LED_BEGIN 9
-#define BAT_NUM_BAR_LED_COUNT 10
-
-static void battery_number_bar_render(uint8_t led_min, uint8_t led_max) {
-    uint8_t level = battery_get_percent();
-
-    if (battery_is_charging()) {
-        /* Charging: green sweep across all ten segments. */
-        uint8_t phase = (timer_read() / 120) % (BAT_NUM_BAR_LED_COUNT * 2);
-        for (uint8_t i = 0; i < BAT_NUM_BAR_LED_COUNT; i++) {
-            uint8_t led = BAT_NUM_BAR_LED_BEGIN + i;
-            if (led < led_min || led >= led_max) continue;
-            if (i <= phase && phase < i + BAT_NUM_BAR_LED_COUNT) {
-                rgb_matrix_set_color(led, 0, 255, 0);
-            } else {
-                rgb_matrix_set_color(led, 0, 0, 0);
-            }
-        }
-        return;
-    }
-
-    /* Discharging: 0 is the "on mains / not yet read" sentinel, so a
-     * 0% level must not be drawn as an empty-but-red bar. */
-    if (level == 0) {
-        return;
-    }
-
-    uint8_t lit = (level + 9) / 10; /* ceil(percent/10), 1..10 */
-    for (uint8_t i = 0; i < BAT_NUM_BAR_LED_COUNT; i++) {
-        uint8_t led = BAT_NUM_BAR_LED_BEGIN + i;
-        if (led < led_min || led >= led_max) continue;
-        if (i < lit) {
-            rgb_matrix_set_color(led, 255, 0, 0); /* red */
-        } else {
-            rgb_matrix_set_color(led, 0, 0, 0);
-        }
-    }
-}
-
 bool rgb_matrix_indicators_advanced_user(uint8_t led_min, uint8_t led_max) {
     battery_indicator_render(led_min, led_max);
-
-    /* Fn held (layer 1 or 3) => show the 10-segment battery bar on the
-     * number row, mirroring the stock firmware's Fn+Space indicator. */
-    if (IS_LAYER_ON(1) || IS_LAYER_ON(3)) {
-        battery_number_bar_render(led_min, led_max);
-    }
     return true;
 }
 
@@ -274,11 +188,9 @@ bool rgb_matrix_indicators_advanced_user(uint8_t led_min, uint8_t led_max) {
  * USB-transport battery polling.
  *
  * wireless_task() only sends MD_SND_CMD_DEVCTRL_INQVOL when the active
- * transport is NOT USB, so while on USB the module percent would go
- * stale. Poll here too so battery_get_percent() (and the indicator)
- * tracks the level while on mains power. battery_task() in
- * quantum/battery/battery.c reads the updated *md_getp_bat() every
- * BATTERY_SAMPLE_INTERVAL (3s) and fires battery_percent_changed_user.
+ * transport is NOT USB, so while charging (USB cable plugged in) the
+ * module percent would otherwise go stale. Poll here too, at the same
+ * interval, so the indicator tracks the level while charging.
  * ------------------------------------------------------------------ */
 void housekeeping_task_user(void) {
     static uint32_t bat_timer = 0;
@@ -376,12 +288,6 @@ void keyboard_pre_init_user(void) {
 }
 
 void keyboard_post_init_user(void) {
-#ifdef WIRELESS_DEBUG
-    /* Stream CH582F UART frames to `qmk console` immediately. DB_TOGG on
-     * Layer 1 turns it off at runtime. */
-    debug_enable = true;
-#endif
-
     /* 1. Force defaults into EEPROM (overwrites stale/corrupt data) */
     eeconfig_update_rgb_matrix_default();
 
@@ -405,57 +311,4 @@ void keyboard_post_init_user(void) {
      * USB poll, so we do NOT redefine it here. */
     wireless_init();
     set_transport(TRANSPORT_USB);
-}
-
-/* ------------------------------------------------------------------
- * RAW HID battery query endpoint (VIA-compatible).
- *
- * VIA is enabled at the keyboard level, so VIA's raw_hid_receive()
- * intercepts all RAW HID traffic. v3.c's via_command_kb() handles
- * encoder/DFU commands and forwards unhandled commands to this weak
- * hook via via_command_user().
- *
- * Host sends [0x30, 0, 0, ...] (32 bytes). Firmware replies:
- *   [0x30, percent, charging, transport, module_state, valid, 0, ...]
- *
- * percent       battery_get_percent() (0-100; last known good level — the
- *               CH582F reports 0x5C 00 while on USB mains, see notes)
- * charging      1 if on USB transport or MM_BAT_CABLE_PIN high
- * transport     get_transport() raw enum (0 NONE, 1 USB, 2 WLS)
- * module_state  *md_getp_state() (0 NONE, 1 PAIRING, 2 CONNECTED, ...)
- * valid         1 once the module has delivered a real battery report;
- *               0 means percent is the "on mains / not read yet" sentinel
- *
- * Command 0x30 is outside VIA (0x01-0x15) and v3.c encoder (0x20/0x21)
- * ranges. Also triggers md_inquire_bat() so the next poll gets a
- * fresh sample. See tools/battery_query.py for the host-side client.
- * ------------------------------------------------------------------ */
-bool via_command_user(uint8_t *data, uint8_t length) {
-    if (length < 1 || data[0] != 0x30) {
-        return false; /* not our command, let VIA handle it */
-    }
-
-    uint8_t response[32] = {0}; /* RAW_EPSIZE — QMK RAW HID packet size */
-    response[0] = 0x30;
-    response[1] = battery_get_percent();
-    response[2] = battery_is_charging() ? 1 : 0;
-    response[3] = (uint8_t)get_transport();
-    response[4] = *md_getp_state();
-    response[5] = md_bat_received() ? 1 : 0;
-    raw_hid_send(response, sizeof(response));
-
-    /* Force a fresh inquiry so the next poll gets an updated % */
-    md_inquire_bat();
-    return true;
-}
-
-/* ------------------------------------------------------------------
- * Battery level change callback (documented QMK battery feature API).
- * Called by battery_task() when battery_get_percent() changes. The
- * indicator re-renders automatically every RGB matrix frame, so no
- * explicit action is needed here — but this is a useful hook for
- * future low-battery alerts or RAW HID push notifications.
- * ------------------------------------------------------------------ */
-void battery_percent_changed_user(uint8_t level) {
-    dprintf("[battery] percent changed: %u%%\n", level);
 }
