@@ -11,6 +11,13 @@ void keyboard_pre_init_kb(void) {
     keyboard_pre_init_user();
 }
 
+/* Weak hook for keymap-level custom VIA commands. Return true if handled
+ * (including calling raw_hid_send), false to let VIA process normally. */
+bool via_command_user(uint8_t *data, uint8_t length) __attribute__((weak));
+bool via_command_user(uint8_t *data, uint8_t length) {
+    return false;
+}
+
 /*
  * Matrix-independent DFU entry + VIA encoder protocol compat.
  *
@@ -55,6 +62,6 @@ bool via_command_kb(uint8_t *data, uint8_t length) {
         }
 
         default:
-            return false;
+            return via_command_user(data, length);
     }
 }
