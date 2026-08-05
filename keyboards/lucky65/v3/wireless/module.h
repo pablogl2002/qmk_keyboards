@@ -81,9 +81,9 @@ enum {
     MD_REV_CMD_RAW                  = 0x81,
     MD_REV_CMD_INDICATOR            = 0x5A,
     MD_REV_CMD_DEVCTRL              = 0x5B,
-    MD_REV_CMD_DEVCTRL_BAT_LOW      = 0x21, // unused
-    MD_REV_CMD_DEVCTRL_BAT_PWROFF   = 0x22, // unused
-    MD_REV_CMD_DEVCTRL_BAT_NORMAL   = 0x23, // unused
+    MD_REV_CMD_DEVCTRL_BAT_LOW      = 0x21, // battery threshold: low -> md_info.bat = 10
+    MD_REV_CMD_DEVCTRL_BAT_PWROFF   = 0x22, // battery threshold: power-off -> bat = 0 + md_receive_bat_critical_cb()
+    MD_REV_CMD_DEVCTRL_BAT_NORMAL   = 0x23, // battery threshold: back above healthy level (ignored)
     MD_REV_CMD_DEVCTRL_PAIRING      = 0x31,
     MD_REV_CMD_DEVCTRL_CONNECTED    = 0x32,
     MD_REV_CMD_DEVCTRL_DISCONNECTED = 0x33,
@@ -91,7 +91,7 @@ enum {
     MD_REV_CMD_DEVCTRL_RECONNECT    = 0x35, // reserved
     MD_REV_CMD_DEVCTRL_REJECT       = 0x36,
     MD_REV_CMD_DEVCTRL_UNPAIRED     = 0x37, // reserved
-    MD_REV_CMD_DEVCTRL_MD_WAKEUP    = 0x42, // unused
+    MD_REV_CMD_DEVCTRL_MD_WAKEUP    = 0x42, // module wakeup -> retry pending smsg
     MD_REV_CMD_DEVCTRL_CLS_UART     = 0x43, // unused
     MD_REV_CMD_BATVOL               = 0x5C,
     MD_REV_CMD_MD_FW_VERSION        = 0x5D,
@@ -121,3 +121,4 @@ uint8_t md_get_version(void);
 uint8_t *md_getp_state(void);
 uint8_t *md_getp_bat(void);
 uint8_t *md_getp_indicator(void);
+bool md_bat_received(void);
