@@ -8,8 +8,8 @@ build/*
 !build/.gitkeep
 logs/
 *.bin
-# ...but keep RE input artifact
-!tools/re/inputs/original_firmware.bin
+# ...but keep RE input artifacts (per-keyboard, under keyboards/<kb>/<rev>/re/)
+!keyboards/**/re/inputs/*.bin
 
 # QMK environment
 .qmk/
