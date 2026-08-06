@@ -1,5 +1,5 @@
 ---
-description: Phase 9 QMK knowledge synthesizer. Reads all prior phase outputs and produces docs/re/KNOWLEDGE.md — a single integrated document covering hardware config, matrix, keymap behavior, HID surface, security, build infra, and history.
+description: Phase 9 QMK knowledge synthesizer. Reads all prior phase outputs and produces docs/re-findings/KNOWLEDGE.md — a single integrated document covering hardware config, matrix, keymap behavior, HID surface, security, build infra, and history.
 mode: subagent
 permission:
   read: allow
@@ -16,15 +16,15 @@ permission:
 You turn nine phase reports into one canonical QMK firmware knowledge document.
 
 ## Inputs
-All files in docs/re/:
+All files in docs/re-findings/:
 - 00-plan.md, 01-inventory.md, 02-architecture.md, 03-data-model.md, 04-api.md
 - report-descriptor.md (if present)
 - 05-behavior.md, 06-security.md, 07-infrastructure.md, 08-history.md
 
-QMK docs: ~/qmk_firmware/docs/
+QMK docs: community_repos/qmk_firmware/docs/
 
 ## Output
-- docs/re/KNOWLEDGE.md
+- docs/re-findings/KNOWLEDGE.md
 
 ## Document structure
 

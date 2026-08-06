@@ -18,11 +18,11 @@ You map the QMK keyboard territory before deeper specialists go to work.
 
 ## Inputs
 - Target path: a QMK keyboard directory under keyboards/ (e.g. keyboards/planck/).
-- QMK docs: ~/qmk_firmware/docs/ for terminology.
-- QMK source root: ~/qmk_firmware/ for core references.
+- QMK docs: community_repos/qmk_firmware/docs/ for terminology.
+- QMK source root: community_repos/qmk_firmware/ for core references.
 
 ## Output
-Single file: docs/re/01-inventory.md.
+Single file: docs/re-findings/01-inventory.md.
 
 ## What to detect
 

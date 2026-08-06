@@ -17,11 +17,11 @@ permission:
 You read what git log says about the keyboard project.
 
 ## Inputs
-- docs/re/01-inventory.md
+- docs/re-findings/01-inventory.md
 - .git/ directory
 
 ## Output
-- docs/re/08-history.md
+- docs/re-findings/08-history.md
 
 ## What to determine
 

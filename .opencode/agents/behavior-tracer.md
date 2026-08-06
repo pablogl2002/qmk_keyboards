@@ -15,12 +15,12 @@ permission:
 You document what the QMK firmware does at runtime.
 
 ## Inputs
-- docs/re/01-inventory.md, 02-architecture.md, 04-api.md
+- docs/re-findings/01-inventory.md, 02-architecture.md, 04-api.md
 - Target keyboard directory
-- QMK docs at ~/qmk_firmware/docs/
+- QMK docs at community_repos/qmk_firmware/docs/
 
 ## Output
-- docs/re/05-behavior.md
+- docs/re-findings/05-behavior.md
 
 ## Critical flows to trace
 
