@@ -12,12 +12,11 @@
 #define RGB_MATRIX_DEFAULT_SPD 0
 #define RGB_MATRIX_DEFAULT_FLAGS LED_FLAG_ALL
 
-/* 80 LEDs on the WS2812 chain: the 8 case/battery indicator LEDs sit at
- * the START of the chain (indices 0-7), followed by the 72 per-key LEDs
- * (indices 8-79). This overrides the 72-LED keyboard.json mapping, which
- * does not model the indicators. See keymap.c's g_led_config override. */
+/* WS2812 chain length (confirmed by sweep): 82 LEDs.
+ * 0..7 = case/battery indicators, 8..81 = main area (71 per-key LEDs +
+ * 3 below-switch LEDs at indices 23, 54, 59 that match no exact key). */
 #undef RGB_MATRIX_LED_COUNT
-#define RGB_MATRIX_LED_COUNT 80
+#define RGB_MATRIX_LED_COUNT 82
 
 /* SPI WS2812 — SPIM2 on PB15.
  * Divisor 24 = 3 MHz (72 MHz APB2 / 24). Matches the original Lucky65 V3
