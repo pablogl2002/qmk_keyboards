@@ -1,1 +1,21 @@
+# Python
 __pycache__/
+*.py[cod]
+.venv/
+
+# QMK firmware build outputs
+build/
+logs/
+*.bin
+# ...but keep RE input artifact
+!tools/re/inputs/original_firmware.bin
+
+# QMK environment
+.qmk/
+
+# Vendored upstream QMK tree (kept on disk, not tracked)
+community_repos/
+
+# Local logs / captures
+VIA-app-errors.csv
+*.layout.tmp
