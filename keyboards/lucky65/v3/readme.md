@@ -17,6 +17,15 @@ VIA-compatible.
 - VIA support (dynamic keymaps + RGB)
 - Matrix-independent DFU entry over HID (no reset pad needed)
 
+## Keymaps
+
+| Keymap | Purpose |
+|---|---|
+| `default` | Minimal 2-layer base (base + Fn). QK_BOOT on Fn+Esc keeps DFU always one chord away. No RGB/wireless — the cleanest reference for what the keyboard is. |
+| `via` | 5-layer keymap-shaped for the VIA app — dynamic-keymap editing in the browser. Same keycodes as `default`'s Fn layer plus layers 2-4 left blank for VIA to remap live. |
+| `led-index` | Diagnostic keymap to map the physical WS2812 chain order to the `keyboard.json` LAYOUT. Flash it, run `qmk console`, tap any key to advance one LED index at a time; Fn+Esc/Fn+Home resets the sweep, Fn+Tab = bootloader. Now-mandatory over RGB effects. |
+| `my-lucky` | The daily-driver keymap. 5 layers (Win base/Fn, Mac base/Fn, reset): CH582F wireless transport switching (`LK_OUT_USB/BT1..5/2G4`, hold-to-pair `LK_PAIR`), battery inquiry (`LK_BAT`) and on-keyboard battery indicator (case-strip colour + charging state), Win/Mac base toggle (`LK_MACSWITCH`), QK_BOOT on Esc and W of the reset layer. Enables `WS2812_DRIVER = custom`, `BATTERY_ENABLE = custom`, and the CH582F wireless stack — see `keymap.c` header for the CUSTOM(n) → QMK keycode table. |
+
 ## Per-key RGB (LED indices)
 
 The WS2812 chain is **82 LEDs (0..81)**. Indices **0..7** are the case/indicator
@@ -72,32 +81,36 @@ below-switch LED, no per-key LED).
 
 ## Building
 
-Firmware is built as a QMK external keyboard (userspace) from this repo:
+Firmware is built as a QMK external keyboard (userspace) from this repo. Pick a
+keymap from the table above and build it:
 
     qmk compile -kb lucky65/v3 -km default
     qmk compile -kb lucky65/v3 -km via
+    qmk compile -kb lucky65/v3 -km my-lucky
+    qmk compile -kb lucky65/v3 -km led-index
 
 ## Flashing (no reset pad)
 
 Enter DFU with **any** of:
 
-1. Host HID command (matrix-independent, safest): `python tools/enter_dfu.py`
-2. Bootmagic: hold **Esc** while plugging in (clears EEPROM too)
-3. `QK_BOOT` keycode: Fn+Esc on the default/via keymaps
-4. VIA app: remap any working key to `QK_BOOT`, then press it
+1. Bootmagic: hold **Esc** while plugging in (clears EEPROM too)
+2. `QK_BOOT` keycode: Fn+Esc on the `default`/`via` keymaps; Esc and W on the `my-lucky` reset layer
+3. VIA app: remap any working key to `QK_BOOT`, then press it
+4. Stock firmware blocks the paths above — see [`docs/recovery.md`](docs/recovery.md) for the HID-injection procedure
 
 Then flash with the WB32 tool (not dfu-util). **Two separate commands** — combining `-D` and `-R` in one invocation silently skips the download (the `-R` flag overwrites the mode):
 
     sudo ~/Clone/wb32-dfu-updater/bin/Linux_64_{Release,Debug}/wb32-dfu-updater_cli -t -D build/lucky65_v3_<km>.bin
     sudo ~/Clone/wb32-dfu-updater/bin/Linux_64_{Release,Debug}/wb32-dfu-updater_cli -R
 
-First command writes the firmware ("Download completed!"), second resets the device to exit DFU mode.
+First command writes the firmware ("Download completed!"), second resets the device to exit DFU mode. Shared WB32 DFU mechanics live in [`../../../docs/wb32-dfu.md`](../../../docs/wb32-dfu.md).
 
 ## Recovery notes
 
 The WB32 DFU bootloader lives in mask ROM at 0x1FFFE000 and cannot be erased by
 user firmware (which lives at 0x08000000). A bad flash cannot brick the board;
-re-enter DFU with option 1 or 2 above and reflash.
+re-enter DFU with option 1 or 2 above and reflash. Full stock-firmware recovery
+when the bootloader is blocked is in [`docs/recovery.md`](docs/recovery.md).
 
 ## Reverse-engineering provenance
 
