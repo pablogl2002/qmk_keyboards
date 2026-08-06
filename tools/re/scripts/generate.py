@@ -12,8 +12,10 @@ VIA CUSTOM(N) codes are mapped to the closest standard QMK keycodes.
 import json, os
 from pathlib import Path
 _ROOT = Path(__file__).resolve().parents[3]
-
-VIA = json.load(open(_ROOT / "layouts/lucky65_v3.layout4.json"))
+_KB = os.environ.get("QMK_RE_KEYBOARD", "lucky65/v3")
+_KB_DIR = _ROOT / "keyboards" / _KB
+_LAYOUT = os.environ.get("QMK_RE_LAYOUT", "layout4")
+VIA = json.load(open(_ROOT / "layouts" / _KB.replace("/", "_") / f"{_LAYOUT}.json"))
 ROWS, COLS = 5, 15
 
 # ---- Physical layout: (x, y, w, h) per matrix [row][col] for USED keys ----

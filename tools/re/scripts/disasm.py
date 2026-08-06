@@ -7,7 +7,10 @@ from capstone import arm as A
 
 from pathlib import Path
 _ROOT = Path(__file__).resolve().parents[3]
-DATA = open(_ROOT / "tools/re/inputs/original_firmware.bin", "rb").read()
+import os
+_KB = os.environ.get("QMK_RE_KEYBOARD", "lucky65/v3")
+_FW = _ROOT / "keyboards" / _KB / "re/inputs/original_firmware.bin"
+DATA = open(_FW, "rb").read()
 BASE = 0x08000000
 N = len(DATA)
 md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
@@ -110,7 +113,8 @@ for (name,off),lst in sorted(summary.items()):
     sample = [hex(a) for _,a in lst[:3]]
     print(f"  {name}+0x{off:02X}: {len(lst)}x {kinds}  e.g. {sample}")
 
-with open(_ROOT / "tools/re/outputs/gpio_accesses.json","w") as f:
+_OUT = _ROOT / "keyboards" / _KB / "re/outputs/gpio_accesses.json"
+with open(_OUT, "w") as f:
     json.dump([{"addr":a,"base":GPIO_BASES[b],"off":off,"op":mn,"ops":ops}
                for a,bv,off,mn,ops in accesses], f, indent=1)
 print("\nsaved re/gpio_accesses.json")
