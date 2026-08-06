@@ -16,11 +16,11 @@ permission:
 You map the security posture of the QMK firmware as the code expresses it.
 
 ## Inputs
-- docs/re/01-inventory.md, 03-data-model.md, 04-api.md
+- docs/re-findings/01-inventory.md, 03-data-model.md, 04-api.md
 - Target keyboard directory
 
 ## Output
-- docs/re/06-security.md
+- docs/re-findings/06-security.md
 
 ## Hard stop
 Emit STOP: HARDCODED_SECRET if private key material, WiFi/Bluetooth passkeys, or .env with non-placeholder values are found.

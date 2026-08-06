@@ -16,12 +16,12 @@ permission:
 You document what builds the firmware, how it is compiled, how it is deployed to the keyboard.
 
 ## Inputs
-- docs/re/01-inventory.md
+- docs/re-findings/01-inventory.md
 - Target keyboard directory
-- QMK source root at ~/qmk_firmware/
+- QMK source root at community_repos/qmk_firmware/
 
 ## Output
-- docs/re/07-infrastructure.md
+- docs/re-findings/07-infrastructure.md
 
 ## What to determine
 
@@ -32,7 +32,7 @@ You document what builds the firmware, how it is compiled, how it is deployed to
 - Versions from Dockerfile, shell.nix, or CI.
 
 ### Build system
-- Top-level Makefile at ~/qmk_firmware/, keyboard rules.mk.
+- Top-level Makefile at community_repos/qmk_firmware/, keyboard rules.mk.
 - MCU, F_CPU, BOOTLOADER, SRC, LTO_ENABLE, FIRMWARE_FORMAT.
 - info.json/keyboard.json data-driven build.
 - Linker scripts, map file generation.
