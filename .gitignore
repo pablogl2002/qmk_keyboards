@@ -17,6 +17,9 @@ logs/
 # Vendored upstream QMK tree (kept on disk, not tracked)
 community_repos/
 
+# OpenCode agents/skills (kept on disk, not tracked)
+.opencode/
+
 # Local logs / captures
 VIA-app-errors.csv
 *.layout.tmp
