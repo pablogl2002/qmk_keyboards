@@ -1,5 +1,12 @@
 # Weikav Lucky65 V3 — Guia de Recuperacion de DFU / Bootloader
 
+> La mecanica compartida del bootloader WB32 (magic en SRAM, ROM en
+> `0x1FFFE000`, el herramienta `wb32-dfu-updater_cli`, la trampa de combinar
+> `-D` y `-R`, reglas udev) esta documentada en
+> [`../../../docs/wb32-dfu.md`](../../../docs/wb32-dfu.md). Esta guia cubre el
+> procedimiento especifico del Lucky65 V3: el firmware de fabrica bloquea los
+> metodos estandar y hay que inyectar `QK_BOOT` por VIA dynamic keymap.
+
 ## El problema
 
 El teclado Weikav Lucky65 V3 (MCU: WB32FQ95, bootloader: wb32-dfu) **no tiene boton fisico de reset**.
