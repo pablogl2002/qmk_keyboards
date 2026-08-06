@@ -34,12 +34,12 @@ port implementing this protocol is available at
 
 The host-side implementation in this repository lives in
 `keyboards/lucky65/v3/wireless/` and the active keymap is
-`keyboards/lucky65/v3/keymaps/battery-level/`.
+`keyboards/lucky65/v3/keymaps/my-lucky/`.
 
 ### UART pinout (differs from the Bridge75 doc above)
 
 The Bridge75 uses UART1 (PA9=TX / PA10=RX, AF7). **The Lucky65 V3 uses UART3 (SD3) on
-GPIOC:** PC10 = TX, PC11 = RX, AF7, 115200 8N1. See `keymaps/battery-level/config.h`:
+GPIOC:** PC10 = TX, PC11 = RX, AF7, 115200 8N1. See `keymaps/my-lucky/config.h`:
 
 ```c
 #define UART_DRIVER         SD3
@@ -63,8 +63,8 @@ the GPIOC bank.
 | HID report forwarding + battery inquiry cadence (`wireless_task`) | `wireless/wireless.c` |
 | USB/wireless transport switching | `wireless/transport.{c,h}` |
 | Sleep/wake state machine | `wireless/lowpower.{c,h}`, `lpwr_wb32.c` |
-| QMK battery feature wiring (`BATTERY_ENABLE` + custom driver) | `keymaps/battery-level/rules.mk`, `wireless/battery_custom.c` |
-| Battery indicator LEDs + RAW HID query endpoint | `keymaps/battery-level/keymap.c` |
+| QMK battery feature wiring (`BATTERY_ENABLE` + custom driver) | `keymaps/my-lucky/rules.mk`, `wireless/battery_custom.c` |
+| Battery indicator LEDs + RAW HID query endpoint | `keymaps/my-lucky/keymap.c` |
 
 ### Battery-relevant notes for this board
 

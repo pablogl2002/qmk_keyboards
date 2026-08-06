@@ -1,5 +1,12 @@
 # RGB LED Debug Report — Lucky65 V3
 
+> **Historical record.** The `keymaps/rgb/` keymap referenced below was an
+> intermediate step during the RGB work; it has been removed and the working
+> WS2812 driver + RGB config were consolidated into `keymaps/my-lucky/`
+> (along with the custom `ws2812_custom.c` and `WS2812_DRIVER = custom` in
+> `rules.mk`). Read this as a post-mortem of the journey, not as a path
+> you can still `qmk flash` today.
+
 ## Objective
 Get WS2812 RGB LEDs working on the lucky65 V3 keyboard (WB32FQ95 MCU) using QMK's RGB Matrix feature.
 
