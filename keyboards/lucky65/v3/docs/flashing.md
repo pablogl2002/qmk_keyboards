@@ -1,5 +1,9 @@
 # Lucky65 V3 — Flash default firmware
 
+> Shared WB32 DFU mechanics (bootloader, the `-D` vs `-R` two-command pitfall,
+> udev rules, toolbox mode) live in [`../../../docs/wb32-dfu.md`](../../../docs/wb32-dfu.md).
+> This page covers the Lucky65 V3-specific flashing recipe.
+
 ## Prerequisites
 
 - `wb32-dfu-updater_cli` built at `~/Clone/wb32-dfu-updater/bin/Linux_64_{Release,Debug}/`

@@ -102,8 +102,8 @@ re-enter DFU with option 1 or 2 above and reflash.
 ## Reverse-engineering provenance
 
 Matrix/encoder pinout was recovered from the stock firmware image at
-`tools/re/inputs/original_firmware.bin` (RE scripts live under `tools/re/scripts/`;
-findings in [`docs/re-findings/FINDINGS.md`](../../../docs/re-findings/FINDINGS.md)).
+`re/inputs/original_firmware.bin` (RE scripts live under `tools/re/scripts/`;
+findings in [`docs/re-findings/FINDINGS.md`](docs/re-findings/FINDINGS.md)).
 The pinout matches the `epomaker/tide65` reference PCB design; diode direction
 is COL2ROW (the Lucky65 V3 firmware drives the 15-pin column side). USB VID/PID
 and product string were extracted from the firmware's USB descriptors.

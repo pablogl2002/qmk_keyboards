@@ -1,5 +1,11 @@
 # CH582F Wireless Module UART Protocol
 
+> A cross-keyboard summary of this protocol lives at
+> [`../../../docs/ch582f-protocol.md`](../../../docs/ch582f-protocol.md).
+> This document is the **full per-board reference** for the Lucky65 V3: the
+> byte-level protocol tables below plus the Lucky65-specific UART pinout,
+> battery behavior, and source-file map.
+
 Protocol reference for the WCH CH582F wireless module as used in USB/Bluetooth/2.4GHz tri-mode
 mechanical keyboards.
 
@@ -84,7 +90,7 @@ the GPIOC bank.
   tracks that cadence (default 30 s would be too stale for an indicator).
 - **Charge / cable detect.** B9 (`MM_BAT_CABLE_PIN`) is configured as an input in
   `keyboard_pre_init_user()`. Its polarity is unverified; `MM_BAT_CABLE_INVERT` in `config.h`
-  flips it. Use `tools/battery_query.py` to see the raw `charging` byte while plugging/unplugging.
+  flips it. Use `tools/battery/battery_query.py` to see the raw `charging` byte while plugging/unplugging.
 - **Checksum-failed frames are dropped silently** by default (the `WIRELESS_DEBUG` RX dump only
   runs on the pass branch). `module.c` now logs `RX-CHECKSUM-FAIL` frames so dropped `0x5C`
   replies are visible in `qmk console`.
@@ -99,15 +105,15 @@ the GPIOC bank.
   reply `[0x30, percent, charging, transport, module_state, valid]`. `percent` is the last
   known good level; `valid` is 1 once the module has delivered a real report (0 while on mains,
   where the module only reports the sentinel `0`). Host client:
-  `python3 tools/battery_query.py [--poll 1] [--json]`, or watch it continuously with
-  `tools/battery_monitor.sh` (trend arrows, CSV logging, disconnect/reconnect markers and a
-  low-level `--notify` threshold). VIA and the encoder commands
+  `python3 tools/battery/battery_query.py [--keyboard lucky65/v3] [--poll 1] [--json]`, or watch
+  it continuously with `tools/battery/battery_monitor.sh` (trend arrows, CSV logging,
+  disconnect/reconnect markers and a low-level `--notify` threshold). VIA and the encoder commands
   (`0x20/0x21` in `v3.c`) are untouched.
 - **Wireless transport (BT / 2.4G):** RAW HID is a USB mechanism and **does not exist** over BT
   or 2.4G. However, the module's own firmware also exposes a **GATT Battery Service**
   (`0x180f`) to the BT host — BlueZ reports it (e.g. `bluetoothctl info` → "Battery Percentage",
   or a `keyboard_dev_*` device in `upower -d`) — so the host can read the *live* module
-  percentage straight over BT without any firmware support. `tools/battery_monitor.sh` reads
+  percentage straight over BT without any firmware support. `tools/battery/battery_monitor.sh` reads
   both sources and prefers Bluetooth for the live reading, falling back to USB RAW HID (charging
   state + last known good) when there is no BT link. The main MCU still polls the module over
   UART and drives the indicator LEDs locally. Because the module reports the mains sentinel `0`
