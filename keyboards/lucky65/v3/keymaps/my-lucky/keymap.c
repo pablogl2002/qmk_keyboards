@@ -159,6 +159,27 @@ static uint16_t s_held_dev_keycode = KC_NO;
 static uint32_t s_held_dev_start   = 0;
 static bool     s_pair_armed       = false;
 
+/* LED index of the connection key currently blinking. 0xFF = none
+ * (fall back to the case strip). Populated from the physical matrix
+ * position, because the WS2812 chain order differs from keyboard.json. */
+static uint8_t s_conn_led = 0xFF;
+
+/* Map a pressed connection key (by matrix row/col) to its physical LED.
+ * Measured with the sweep test:
+ *   Q = 12, W = 11, E = 10, R = 9, T = 8 (home row, right-to-left). */
+static uint8_t conn_led_for_matrix(uint8_t row, uint8_t col) {
+    if (row == 1) {
+        switch (col) {
+            case 1: return 12; /* Q */
+            case 2: return 11; /* W */
+            case 3: return 10; /* E */
+            case 4: return 9;  /* R */
+            case 5: return 8;  /* T */
+        }
+    }
+    return 0xFF;
+}
+
 static inline bool is_pairable_dev_keycode(uint16_t keycode) {
     return keycode == LK_OUT_BT1 || keycode == LK_OUT_BT2 || keycode == LK_OUT_BT3 || keycode == LK_OUT_BT4 || keycode == LK_OUT_BT5 || keycode == LK_OUT_2G4;
 }
@@ -176,9 +197,22 @@ static inline bool is_pairable_dev_keycode(uint16_t keycode) {
 static void battery_color(uint8_t *r, uint8_t *g, uint8_t *b) {
     uint8_t level = *md_getp_bat();
 
-    bool charging = false;
+    /* Charging detection.
+     *  - USB transport: cable present switches the keyboard to USB. This
+     *    is the reliable, polarity-independent signal.
+     *  - B9 cable-detect pin: the only signal available in wireless mode
+     *    (the module's 0x5C 00 "on mains" sentinel only appears on USB).
+     *    Its polarity is unverified; MM_BAT_CABLE_INVERT flips it. */
+    bool charging = (get_transport() == TRANSPORT_USB);
 #ifdef MM_BAT_CABLE_PIN
-    charging = gpio_read_pin(MM_BAT_CABLE_PIN);
+    if (!charging) {
+        bool b9 = gpio_read_pin(MM_BAT_CABLE_PIN);
+#ifdef MM_BAT_CABLE_INVERT
+        charging = !b9;
+#else
+        charging = b9;
+#endif
+    }
 #endif
 
     if (charging) {
@@ -230,31 +264,35 @@ static void indicator_render(uint8_t led_min, uint8_t led_max) {
     uint8_t r = 0, g = 0, b = 0;
     battery_color(&r, &g, &b);
 
+    /* Connection blink: light the physical key LED blue on/off. The
+     * case strip keeps its battery colour. 0xFF = no key (blink the
+     * case strip instead). */
+    bool blink_on = false;
     if (s_blink_mode == 1) {
         uint32_t elapsed = timer_elapsed32(s_blink_start);
         uint8_t  phase   = (uint8_t)(elapsed / DBL_BLINK_PHASE_MS);
         if (phase >= DBL_BLINK_PHASES) {
             stop_blink();
-        } else if ((phase & 1U) == 0) {
-            r = 0;
-            g = 0;
-            b = 255; /* on-phase: blue */
         } else {
-            r = 0;
-            g = 0;
-            b = 0; /* off-phase */
+            blink_on = ((phase & 1U) == 0); /* on-phase */
         }
     } else if (s_blink_mode == 2) {
         if (*md_getp_state() == MD_STATE_CONNECTED) {
             stop_blink();
-        } else if (((timer_read32() / (PAIR_BLINK_PERIOD_MS / 2)) & 1U) == 0) {
-            r = 0;
-            g = 0;
-            b = 255; /* on-phase: blue */
         } else {
+            blink_on = (((timer_read32() / (PAIR_BLINK_PERIOD_MS / 2)) & 1U) == 0);
+        }
+    }
+
+    if (s_blink_mode) {
+        if (s_conn_led == 0xFF && !blink_on) {
             r = 0;
             g = 0;
             b = 0;
+        } else if (s_conn_led == 0xFF && blink_on) {
+            r = 0;
+            g = 0;
+            b = 255;
         }
     }
 
@@ -264,10 +302,22 @@ static void indicator_render(uint8_t led_min, uint8_t led_max) {
         }
     }
 
-    /* Force every per-key LED off. */
+    /* Force every per-key LED off, except the blinking connection key
+     * (painted below, after this loop). */
     for (uint8_t i = BAT_INDICATOR_LED_BEGIN + BAT_INDICATOR_LED_COUNT; i < RGB_MATRIX_LED_COUNT; i++) {
         if (i >= led_min && i < led_max) {
+            if (s_blink_mode && i == s_conn_led) continue;
             rgb_matrix_set_color(i, 0, 0, 0);
+        }
+    }
+
+    /* Connection key blink: blue on the on-phase, black on the off-phase. */
+    if (s_blink_mode && s_conn_led != 0xFF) {
+        if (s_conn_led >= led_min && s_conn_led < led_max) {
+            if (blink_on)
+                rgb_matrix_set_color(s_conn_led, 0, 0, 255);
+            else
+                rgb_matrix_set_color(s_conn_led, 0, 0, 0);
         }
     }
 
@@ -312,6 +362,20 @@ void housekeeping_task_user(void) {
             }
         }
     }
+
+    /* TEMPORARY — cable-detect pin diagnostic. Prints the B9 pin state,
+     * battery level and derived charging flag once per second so we can
+     * determine B9's polarity. Plug/unplug the USB cable while running
+     * `qmk console` and compare the printed pin value. */
+    static uint32_t dbg_timer = 0;
+    if (timer_elapsed32(dbg_timer) >= 1000) {
+        dbg_timer = timer_read32();
+        uint8_t b9 = 0xFF;
+#ifdef MM_BAT_CABLE_PIN
+        b9 = gpio_read_pin(MM_BAT_CABLE_PIN);
+#endif
+        uprintf("cable: B9=%d bat=%d%% transport=%d charging-dbg\n", b9, *md_getp_bat(), get_transport());
+    }
 }
 
 /* ============================================================
@@ -337,10 +401,11 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             case LK_OUT_BT5:
             case LK_OUT_2G4:
                 switch_devs(dev_for_keycode(keycode), false);
-                start_double_blink();
+                s_conn_led         = conn_led_for_matrix(record->event.key.row, record->event.key.col);
                 s_held_dev_keycode = keycode;
                 s_held_dev_start   = timer_read32();
                 s_pair_armed       = false;
+                start_double_blink();
                 return false;
             case LK_PAIR:
                 md_send_devctrl(MD_SND_CMD_DEVCTRL_PAIR);
