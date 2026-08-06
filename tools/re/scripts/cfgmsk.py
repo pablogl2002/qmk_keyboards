@@ -4,7 +4,9 @@ import struct
 from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB, CS_OP_MEM, CS_OP_IMM, CS_OP_REG
 from capstone import arm as A
 
-DATA = open("original_firmware.bin", "rb").read()
+from pathlib import Path
+_ROOT = Path(__file__).resolve().parents[3]
+DATA = open(_ROOT / "tools/re/inputs/original_firmware.bin", "rb").read()
 BASE = 0x08000000; N = len(DATA)
 md = Cs(CS_ARCH_ARM, CS_MODE_THUMB); md.detail = True
 GPIO_BASES = {0x40000000:"A",0x40000400:"B",0x40000800:"C",0x40000C00:"D"}
