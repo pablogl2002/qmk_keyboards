@@ -1,5 +1,5 @@
 ---
-description: Phase 10 QMK attempt log specialist. Post-phase report that reads all prior outputs and RE artifacts, then documents every approach tried — dead ends, discoveries, tools run, assumptions tested, and open questions. Produces docs/re-findings/09-attempt-log.md.
+description: Phase 10 QMK attempt log specialist. Post-phase report that reads all prior outputs and RE artifacts, then documents every approach tried — dead ends, discoveries, tools run, assumptions tested, and open questions. Produces keyboards/$QMK_RE_KEYBOARD/docs/re-findings/09-attempt-log.md.
 mode: subagent
 permission:
   read: allow
@@ -16,23 +16,27 @@ permission:
 You produce a definitive log of everything tried during the reverse engineering process. Run after all prior phases complete.
 
 ## Inputs
-All files in docs/re-findings/:
+All files in keyboards/$QMK_RE_KEYBOARD/docs/re-findings/:
 - 00-plan.md through 08-history.md, KNOWLEDGE.md
 - report-descriptor.md (if present)
 
-RE artifacts in re/:
-- FINDINGS.md, gpio_accesses.json
-- WIRELESS_RE.md (if present)
-- Any .py analysis scripts (for detecting what tools were used)
+RE artifacts in keyboards/$QMK_RE_KEYBOARD/re/:
+- inputs/original_firmware.bin (the stock image being RE'd)
+- outputs/gpio_accesses.json and other script dumps
+- attempts/ (per-phase JSON + INDEX.json, see below)
 
-Structured attempt data in tools/re/attempts/:
+Master findings doc (if a prior RE run produced one):
+- keyboards/$QMK_RE_KEYBOARD/docs/re-findings/FINDINGS.md
+- Any .py analysis scripts under tools/re/scripts/ (for detecting what tools were used — these are shared/keyboard-agnostic)
+
+Structured attempt data in keyboards/$QMK_RE_KEYBOARD/re/attempts/:
 - INDEX.json (cumulative JSONL with per-phase entries: approaches, discoveries, dead ends, tools, open questions)
 - NN-agentname.json (individual phase entry files)
 
 QMK source: community_repos/qmk_firmware/ for context on what was referenced.
 
 ## Output
-- docs/re-findings/09-attempt-log.md
+- keyboards/$QMK_RE_KEYBOARD/docs/re-findings/09-attempt-log.md
 
 ## What to detect and log
 

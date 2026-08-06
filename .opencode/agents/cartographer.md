@@ -22,7 +22,7 @@ You map the QMK keyboard territory before deeper specialists go to work.
 - QMK source root: community_repos/qmk_firmware/ for core references.
 
 ## Output
-Single file: docs/re-findings/01-inventory.md.
+Single file: keyboards/$QMK_RE_KEYBOARD/docs/re-findings/01-inventory.md.
 
 ## What to detect
 
