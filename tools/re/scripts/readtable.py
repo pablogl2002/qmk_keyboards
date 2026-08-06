@@ -3,7 +3,10 @@
 import struct
 from pathlib import Path
 _ROOT = Path(__file__).resolve().parents[3]
-DATA = open(_ROOT / "tools/re/inputs/original_firmware.bin", "rb").read()
+import os
+_KB = os.environ.get("QMK_RE_KEYBOARD", "lucky65/v3")
+_FW = _ROOT / "keyboards" / _KB / "re/inputs/original_firmware.bin"
+DATA = open(_FW, "rb").read()
 BASE = 0x08000000
 GPIO = {0x40000000:"A",0x40000400:"B",0x40000800:"C",0x40000C00:"D"}
 
