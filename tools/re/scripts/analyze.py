@@ -2,7 +2,9 @@
 """Broad analysis of the Lucky65 V3 firmware to guide RE."""
 import struct, re, sys
 
-DATA = open("original_firmware.bin", "rb").read()
+from pathlib import Path
+_ROOT = Path(__file__).resolve().parents[3]
+DATA = open(_ROOT / "tools/re/inputs/original_firmware.bin", "rb").read()
 BASE = 0x08000000
 N = len(DATA)
 

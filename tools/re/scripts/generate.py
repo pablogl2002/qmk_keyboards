@@ -10,8 +10,10 @@ We map each entry to matrix [row, col] and emit:
 VIA CUSTOM(N) codes are mapped to the closest standard QMK keycodes.
 """
 import json, os
+from pathlib import Path
+_ROOT = Path(__file__).resolve().parents[3]
 
-VIA = json.load(open("lucky65_v3.layout4.json"))
+VIA = json.load(open(_ROOT / "layouts/lucky65_v3.layout4.json"))
 ROWS, COLS = 5, 15
 
 # ---- Physical layout: (x, y, w, h) per matrix [row][col] for USED keys ----
@@ -171,7 +173,7 @@ for e in layout:
 keyboard["rgb_matrix"]["layout"] = rgblayout
 
 os.makedirs("keyboards/lucky65/v3", exist_ok=True)
-json.dump(keyboard, open("keyboards/lucky65/v3/keyboard.json","w"), indent=4)
+json.dump(keyboard, open(_ROOT / "keyboards/lucky65/v3/keyboard.json","w"), indent=4)
 print("wrote keyboards/lucky65/v3/keyboard.json")
 
 # ---- emit keymaps ----
@@ -221,8 +223,8 @@ def emit_keymap(path, km_name, layers_layers):
     print(f"wrote {path}")
 
 # default keymap: just layer 0
-os.makedirs("keyboards/lucky65/v3/keymaps/default", exist_ok=True)
-emit_keymap("keyboards/lucky65/v3/keymaps/default/keymap.c", "default", [0,1])
+os.makedirs(str(_ROOT / "keyboards/lucky65/v3/keymaps/default"), exist_ok=True)
+emit_keymap(str(_ROOT / "keyboards/lucky65/v3/keymaps/default/keymap.c"), "default", [0,1])
 # via keymap: all 5 layers
-os.makedirs("keyboards/lucky65/v3/keymaps/via", exist_ok=True)
-emit_keymap("keyboards/lucky65/v3/keymaps/via/keymap.c", "via", [0,1,2,3,4])
+os.makedirs(str(_ROOT / "keyboards/lucky65/v3/keymaps/via"), exist_ok=True)
+emit_keymap(str(_ROOT / "keyboards/lucky65/v3/keymaps/via/keymap.c"), "via", [0,1,2,3,4])

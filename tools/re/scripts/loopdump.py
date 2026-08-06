@@ -2,7 +2,9 @@
 import struct
 from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB, CS_OP_MEM, CS_OP_IMM
 from capstone import arm as A
-DATA = open("original_firmware.bin", "rb").read()
+from pathlib import Path
+_ROOT = Path(__file__).resolve().parents[3]
+DATA = open(_ROOT / "tools/re/inputs/original_firmware.bin", "rb").read()
 BASE = 0x08000000; N = len(DATA)
 md = Cs(CS_ARCH_ARM, CS_MODE_THUMB); md.detail = True
 NAMES={0x40000000:"GPIOA",0x40000400:"GPIOB",0x40000800:"GPIOC",0x40000C00:"GPIOD",

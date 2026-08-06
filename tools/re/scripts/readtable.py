@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Read the matrix pin tables from firmware flash."""
 import struct
-DATA = open("original_firmware.bin", "rb").read()
+from pathlib import Path
+_ROOT = Path(__file__).resolve().parents[3]
+DATA = open(_ROOT / "tools/re/inputs/original_firmware.bin", "rb").read()
 BASE = 0x08000000
 GPIO = {0x40000000:"A",0x40000400:"B",0x40000800:"C",0x40000C00:"D"}
 
