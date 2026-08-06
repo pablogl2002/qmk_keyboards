@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""Query the Lucky65 V3 battery over RAW HID.
+"""Query a keyboard's battery over RAW HID.
 
-The battery-level keymap firmware implements a RAW HID command endpoint
-(keyboards/lucky65/v3/keymaps/battery-level/keymap.c):
+Generic host client for QMK keymaps that expose a battery-read RAW HID endpoint.
+Currently only the Lucky65 V3 `battery-level` keymap implements the endpoint, but
+the VID/PID is configurable so future CH582F-based keyboards using the same
+wireless stack can reuse this script.
+
+The firmware endpoint (see e.g.
+keyboards/lucky65/v3/keymaps/battery-level/keymap.c):
 
     request:  [0x30, 0, 0, ... (32 bytes total)]
     response: [0x30, percent, charging, transport, module_state, valid, 0, ...]
@@ -26,15 +31,14 @@ levels, run with `--poll` and unplug the USB cable (wireless mode) while
 watching the onboard Fn-layer battery LEDs.
 
 Usage:
-    python3 tools/battery_query.py            # human-readable
-    python3 tools/battery_query.py --json     # machine-readable
-    python3 tools/battery_query.py --poll 1   # repeat every 1s
+    python3 tools/battery/battery_query.py                        # default keyboard (lucky65/v3)
+    python3 tools/battery/battery_query.py --keyboard lucky65/v3   # explicit
+    python3 tools/battery/battery_query.py --json                   # machine-readable
+    python3 tools/battery/battery_query.py --poll 1                # repeat every 1s
 
 Requires the `hid` (hidapi) Python module and libhidapi-hidraw on the
 system, plus read access to /dev/hidraw* (add your user to the `plugdev`
 group or install the udev rule).
-
-VID:PID = 342d:e538, usage page 0xFF60, usage 0x61 (QMK RAW HID defaults).
 """
 from __future__ import annotations
 
@@ -51,8 +55,14 @@ except ImportError:  # pragma: no cover
         "  pip install hidapi   (and libhidapi-hidraw via your package manager)"
     )
 
-VID = 0x342D
-PID = 0xE538
+# Per-keyboard RAW HID addressing. Add an entry here when a new keyboard's
+# battery-level keymap reuses the 0x30 endpoint. Usage page/usage follow the
+# QMK RAW HID defaults (0xFF60 / 0x61).
+KEYBOARDS = {
+    "lucky65/v3": {"vid": 0x342D, "pid": 0xE538, "name": "Lucky65 V3"},
+}
+DEFAULT_KEYBOARD = "lucky65/v3"
+
 USAGE_PAGE = 0xFF60
 USAGE_ID = 0x61
 RAW_EPSIZE = 32
@@ -69,9 +79,9 @@ STATE_NAMES = {
 }
 
 
-def find_raw_hid_path() -> str | None:
+def find_raw_hid_path(vid: int, pid: int) -> str | None:
     """Return the hidraw path for the QMK RAW HID interface, if present."""
-    matches = [i for i in hid.enumerate(VID, PID)]
+    matches = [i for i in hid.enumerate(vid, pid)]
     if not matches:
         return None
     # Prefer the interface that advertises the QMK RAW HID usage pair.
@@ -85,13 +95,13 @@ def find_raw_hid_path() -> str | None:
     return None
 
 
-def open_device(exit_on_missing: bool = True) -> hid.Device:
-    path = find_raw_hid_path()
+def open_device(vid: int, pid: int, exit_on_missing: bool = True) -> hid.Device:
+    path = find_raw_hid_path(vid, pid)
     if path is None:
         msg = (
-            f"no RAW HID interface for {VID:04X}:{PID:04X} "
+            f"no RAW HID interface for {vid:04X}:{pid:04X} "
             f"(usage page {USAGE_PAGE:#06x}).\n"
-            f"  Is the keyboard plugged in and running the battery-level keymap "
+            f"  Is the keyboard plugged in and running a battery-level keymap "
             f"(RAW_ENABLE=yes)?"
         )
         if exit_on_missing:
@@ -121,8 +131,9 @@ def query_once(dev: hid.Device) -> dict:
         if resp[0] == 0xFF:
             raise ValueError(
                 "firmware answered VIA id_unhandled (0xFF) — the battery "
-                "query endpoint is not implemented. Flash the battery-level "
-                "keymap: qmk flash -kb lucky65/v3 -km battery-level"
+                "query endpoint is not implemented. Flash a battery-level "
+                "keymap that enables RAW HID (qmk flash -kb <keyboard> "
+                "-km battery-level)."
             )
         raise ValueError(f"unexpected response command byte: {resp[0]:#04x}")
     return {
@@ -153,8 +164,11 @@ def humanize(d: dict) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(
-        description="Query Lucky65 V3 battery status over RAW HID"
+        description="Query keyboard battery status over RAW HID"
     )
+    ap.add_argument("--keyboard", default=DEFAULT_KEYBOARD,
+                    choices=sorted(KEYBOARDS),
+                    help=f"keyboard to query (default: {DEFAULT_KEYBOARD})")
     ap.add_argument("--json", action="store_true",
                     help="emit machine-readable JSON instead of text")
     ap.add_argument("--poll", type=float, default=None, metavar="SECONDS",
@@ -164,7 +178,9 @@ def main() -> None:
     if args.poll is not None and args.poll < 0.2:
         sys.exit("error: --poll must be >= 0.2")
 
-    dev = open_device()
+    kb = KEYBOARDS[args.keyboard]
+    vid, pid = kb["vid"], kb["pid"]
+    dev = open_device(vid, pid)
     try:
         if args.poll is None:
             d = query_once(dev)
@@ -173,7 +189,7 @@ def main() -> None:
 
         while True:
             try:
-                dev = open_device(exit_on_missing=False)
+                dev = open_device(vid, pid, exit_on_missing=False)
             except FileNotFoundError as e:
                 # Device absent (e.g. switched to BT / USB unplugged).
                 if args.json:
