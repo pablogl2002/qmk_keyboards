@@ -2,12 +2,12 @@
 """Query a keyboard's battery over RAW HID.
 
 Generic host client for QMK keymaps that expose a battery-read RAW HID endpoint.
-Currently only the Lucky65 V3 `battery-level` keymap implements the endpoint, but
+Currently only the Lucky65 V3 `my-lucky` keymap implements the endpoint, but
 the VID/PID is configurable so future CH582F-based keyboards using the same
 wireless stack can reuse this script.
 
 The firmware endpoint (see e.g.
-keyboards/lucky65/v3/keymaps/battery-level/keymap.c):
+keyboards/lucky65/v3/keymaps/my-lucky/keymap.c):
 
     request:  [0x30, 0, 0, ... (32 bytes total)]
     response: [0x30, percent, charging, transport, module_state, valid, 0, ...]
@@ -56,8 +56,10 @@ except ImportError:  # pragma: no cover
     )
 
 # Per-keyboard RAW HID addressing. Add an entry here when a new keyboard's
-# battery-level keymap reuses the 0x30 endpoint. Usage page/usage follow the
-# QMK RAW HID defaults (0xFF60 / 0x61).
+# keymap reuses the 0x30 battery endpoint. Usage page/usage follow the
+# QMK RAW HID defaults (0xFF60 / 0x61). The Lucky65 V3 ships a `my-lucky`
+# keymap with the endpoint; pass --keyboard lucky65/v3 (the default) to
+# query it.
 KEYBOARDS = {
     "lucky65/v3": {"vid": 0x342D, "pid": 0xE538, "name": "Lucky65 V3"},
 }
@@ -101,8 +103,8 @@ def open_device(vid: int, pid: int, exit_on_missing: bool = True) -> hid.Device:
         msg = (
             f"no RAW HID interface for {vid:04X}:{pid:04X} "
             f"(usage page {USAGE_PAGE:#06x}).\n"
-            f"  Is the keyboard plugged in and running a battery-level keymap "
-            f"(RAW_ENABLE=yes)?"
+            f"  Is the keyboard plugged in and running a keymap with the "
+            f"battery 0x30 endpoint (RAW_ENABLE=yes)?"
         )
         if exit_on_missing:
             sys.exit(f"error: {msg}")
@@ -131,9 +133,9 @@ def query_once(dev: hid.Device) -> dict:
         if resp[0] == 0xFF:
             raise ValueError(
                 "firmware answered VIA id_unhandled (0xFF) — the battery "
-                "query endpoint is not implemented. Flash a battery-level "
-                "keymap that enables RAW HID (qmk flash -kb <keyboard> "
-                "-km battery-level)."
+                "query endpoint is not implemented. Flash a keymap that "
+                "enables RAW HID and the 0x30 battery reply "
+                "(qmk flash -kb <keyboard> -km <keymap>)."
             )
         raise ValueError(f"unexpected response command byte: {resp[0]:#04x}")
     return {

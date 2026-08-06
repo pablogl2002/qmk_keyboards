@@ -1,5 +1,12 @@
 # Lucky65 V3 RGB LED Fix Steps
 
+> **Historical record.** The `keymaps/rgb/` keymap referenced below was an
+> intermediate step during the RGB work; it has been removed and the working
+> WS2812 driver + RGB config were consolidated into `keymaps/my-lucky/`
+> (along with the custom `ws2812_custom.c` and `WS2812_DRIVER = custom` in
+> `rules.mk`). Read this as the journey to the working solution, not as a
+> path you can still `qmk flash` today.
+
 This is a sequence of prompts you can feed to an AI assistant (or execute manually) to fix the WS2812 RGB LEDs on the lucky65 V3 keyboard.
 
 **Constraint:** Only files inside `keyboards/lucky65/v3/keymaps/rgb/` may be modified. Keyboard-level files (`keyboard.json`, `v3.c`, etc.) must remain untouched.
