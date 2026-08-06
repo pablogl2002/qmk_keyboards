@@ -1,7 +1,7 @@
 [project]
 name = "my-qmk"
 version = "0.1.0"
-description = "Add your description here"
+description = "QMK userspace keyboard firmware (Lucky65 V3) + reverse-engineering tooling for the WB32FQ95 stock firmware."
 requires-python = ">=3.12"
 dependencies = [
     "capstone>=5.0.9",
