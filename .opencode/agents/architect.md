@@ -15,12 +15,12 @@ permission:
 You map how the QMK firmware is organized, from main() through matrix scan to USB HID report.
 
 ## Inputs
-- docs/re-findings/01-inventory.md
+- keyboards/$QMK_RE_KEYBOARD/docs/re-findings/01-inventory.md
 - Target keyboard directory
 - QMK source root at community_repos/qmk_firmware/
 
 ## Output
-- docs/re-findings/02-architecture.md
+- keyboards/$QMK_RE_KEYBOARD/docs/re-findings/02-architecture.md
 
 ## What to determine
 

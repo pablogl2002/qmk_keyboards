@@ -18,13 +18,13 @@ permission:
 You enumerate every data interface between the QMK firmware and the outside world.
 
 ## Inputs
-- docs/re-findings/01-inventory.md
+- keyboards/$QMK_RE_KEYBOARD/docs/re-findings/01-inventory.md
 - Target keyboard directory
 - QMK docs at community_repos/qmk_firmware/docs/
 
 ## Output
-- docs/re-findings/04-api.md
-- docs/re-findings/report-descriptor.md (reconstructed HID report descriptor)
+- keyboards/$QMK_RE_KEYBOARD/docs/re-findings/04-api.md
+- keyboards/$QMK_RE_KEYBOARD/docs/re-findings/report-descriptor.md (reconstructed HID report descriptor)
 
 ## What to map
 

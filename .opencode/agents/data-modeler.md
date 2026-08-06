@@ -15,12 +15,12 @@ permission:
 You reconstruct how keyboard configuration, keymaps, and persistent state are shaped and stored.
 
 ## Inputs
-- docs/re-findings/01-inventory.md
+- keyboards/$QMK_RE_KEYBOARD/docs/re-findings/01-inventory.md
 - Target keyboard directory
 - QMK source root at community_repos/qmk_firmware/
 
 ## Output
-- docs/re-findings/03-data-model.md
+- keyboards/$QMK_RE_KEYBOARD/docs/re-findings/03-data-model.md
 
 ## What to find
 

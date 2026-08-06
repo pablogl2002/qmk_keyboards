@@ -16,12 +16,12 @@ permission:
 You document what builds the firmware, how it is compiled, how it is deployed to the keyboard.
 
 ## Inputs
-- docs/re-findings/01-inventory.md
+- keyboards/$QMK_RE_KEYBOARD/docs/re-findings/01-inventory.md
 - Target keyboard directory
 - QMK source root at community_repos/qmk_firmware/
 
 ## Output
-- docs/re-findings/07-infrastructure.md
+- keyboards/$QMK_RE_KEYBOARD/docs/re-findings/07-infrastructure.md
 
 ## What to determine
 
