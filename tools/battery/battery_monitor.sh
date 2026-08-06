@@ -21,6 +21,7 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 QUERY="${SCRIPT_DIR}/battery_query.py"
 
+KEYBOARD="lucky65/v3"
 BT_NAME_PATTERN="Lucky65"
 
 INTERVAL=2
@@ -34,14 +35,17 @@ usage() {
     cat <<EOF
 Usage: $(basename "$0") [options]
 
-Monitor the Lucky65 V3 battery. Reads the keyboard over USB RAW HID while on
+Monitor a keyboard's battery. Reads the keyboard over USB RAW HID while on
 USB transport, and over Bluetooth (BlueZ Battery Service) while wireless.
+Default keyboard is lucky65/v3; pass --keyboard to target another (the
+keyboard must be listed in battery_query.py's KEYBOARDS table).
 
 Options:
+  -k, --keyboard NAME      keyboard key in battery_query.py (default lucky65/v3)
+  -b, --bt-name PATTERN    regex matching the BT device name (default "Lucky65")
   -i, --interval SECONDS   poll period (default 2)
   -c, --csv FILE           append one CSV row per sample to FILE
   -n, --notify LEVEL       warn when a real reading reaches LEVEL%
-  -b, --bt-name PATTERN    regex matching the BT device name (default "Lucky65")
   -h, --help               show this help
 
 Notes:
@@ -57,10 +61,11 @@ EOF
 parse_args() {
     while [ $# -gt 0 ]; do
         case "$1" in
+            -k|--keyboard)  KEYBOARD="$2"; shift 2 ;;
+            -b|--bt-name)   BT_NAME_PATTERN="$2"; shift 2 ;;
             -i|--interval)  INTERVAL="$2"; shift 2 ;;
             -c|--csv)       CSV_FILE="$2"; shift 2 ;;
             -n|--notify)    NOTIFY_LEVEL="$2"; shift 2 ;;
-            -b|--bt-name)   BT_NAME_PATTERN="$2"; shift 2 ;;
             -h|--help)      usage; exit 0 ;;
             *)              echo "unknown option: $1" >&2; usage >&2; exit 1 ;;
         esac
@@ -110,7 +115,7 @@ parse_args "$@"
 echo "$(ts)  monitor started (interval ${INTERVAL}s, Ctrl-C to stop; BT pattern: ${BT_NAME_PATTERN})"
 
 while :; do
-    out="$("$QUERY" --json 2>&1)" || true
+    out="$("$QUERY" --keyboard "$KEYBOARD" --json 2>&1)" || true
     out="$(printf '%s\n' "$out" | sed -n '1p')"
 
     # --- gather raw data from both sources ---
