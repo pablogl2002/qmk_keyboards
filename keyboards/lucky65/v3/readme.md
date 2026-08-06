@@ -35,7 +35,7 @@ Enter DFU with **any** of:
 
 Then flash with the WB32 tool (not dfu-util). **Two separate commands** — combining `-D` and `-R` in one invocation silently skips the download (the `-R` flag overwrites the mode):
 
-    sudo ~/Clone/wb32-dfu-updater/bin/Linux_64_{Release,Debug}/wb32-dfu-updater_cli -t -D lucky65_v3_<km>.bin
+    sudo ~/Clone/wb32-dfu-updater/bin/Linux_64_{Release,Debug}/wb32-dfu-updater_cli -t -D build/lucky65_v3_<km>.bin
     sudo ~/Clone/wb32-dfu-updater/bin/Linux_64_{Release,Debug}/wb32-dfu-updater_cli -R
 
 First command writes the firmware ("Download completed!"), second resets the device to exit DFU mode.
@@ -48,7 +48,9 @@ re-enter DFU with option 1 or 2 above and reflash.
 
 ## Reverse-engineering provenance
 
-Matrix/encoder pinout was recovered from `original_firmware.bin` (see `re/`).
+Matrix/encoder pinout was recovered from the stock firmware image at
+`tools/re/inputs/original_firmware.bin` (RE scripts live under `tools/re/scripts/`;
+findings in [`docs/re-findings/FINDINGS.md`](../../../docs/re-findings/FINDINGS.md)).
 The pinout matches the `epomaker/tide65` reference PCB design; diode direction
 is COL2ROW (the Lucky65 V3 firmware drives the 15-pin column side). USB VID/PID
 and product string were extracted from the firmware's USB descriptors.
