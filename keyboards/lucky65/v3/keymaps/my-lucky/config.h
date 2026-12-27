@@ -21,10 +21,13 @@
 #define BAT_INDICATOR_LED_COUNT 8
 #define BAT_INDICATOR_LED_BEGIN 0
 
-/* Charge-detect pin: USB cable present => charging. Reverse-engineered
- * from the stock weikav firmware (MM_BAT_CABLE_PIN B9). B9 is unused by
- * the V3 matrix/encoder/WS2812 pins, so it is free to read here. */
-#define MM_BAT_CABLE_PIN B9
+/* Stock charge-detect pins, reverse-engineered from the original firmware
+ * (FUN_08005a84 reads GPIOA IDR bits 7 and 15):
+ *   PA7  (charge present): cable/charger detection
+ *   PA15 (charge done):    charge-complete status, pulled up
+ * These pins are unused by the V3 matrix/encoder/WS2812. */
+#define BAT_CHARGE_PRESENT_PIN A7
+#define BAT_CHARGE_DONE_PIN A15
 
 /* Battery level color bands (percent) — see keymap.c renderer. */
 #define BAT_LEVEL_FULL 100
@@ -53,16 +56,19 @@
 #define UART_RX_PIN C11
 #define UART_RX_PAL_MODE 7
 
-/* Wake only on keypress in STOP mode (wake on UART RX disabled to match
- * Bridge75 default). Flip if you want module events to wake the keyboard. */
-#define LPWR_UART_WAKEUP_DISABLE
+/* Stock parity: allow PC11 UART RX and PA7 charger-detect to wake STOP mode
+ * (keypress wake is still handled by the matrix, and is disabled for the
+ * low-battery shutdown path in keymap.c). */
 
 /* Optional: reset board on wake from deep sleep to avoid USB reinit races. */
 /* #define WB32_WAKE_RESET_HACK */
 
-/* Sleep timeout (5 min) and battery poll every 3 s (protocol default). */
+/* Sleep timeout (5 min). Battery polling is driven at 1 Hz by the my-lucky
+ * keymap task; suppress the shared wireless_task 3 s poll so it does not
+ * duplicate frames or starve on smsg_is_busy(). */
 #define LPWR_TIMEOUT 300000
-#define WLS_INQUIRY_BAT_TIME 3000
+#define WLS_INQUIRY_BAT_TIME 0xFFFFFFFFu
+#define BATTERY_SAMPLE_INTERVAL 1000
 
 /* 6KRO face for BT; protocol still sends the NKRO bitmap via 0xA2. */
 #define WLS_KEYBOARD_REPORT_KEYS KEYBOARD_REPORT_KEYS
