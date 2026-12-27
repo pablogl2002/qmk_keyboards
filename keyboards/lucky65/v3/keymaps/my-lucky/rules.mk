@@ -8,7 +8,7 @@ CONSOLE_ENABLE = yes
 OPT_DEFS += -DWIRELESS_DEBUG
 
 # QMK battery framework — wired to the CH582F battery percent via the
-# custom driver in wireless/battery_custom.c. battery_init()/battery_task()
+# custom driver in keymaps/my-lucky/battery_custom.c. battery_init()/battery_task()
 # are called automatically by quantum/keyboard.c when BATTERY_ENABLE=yes.
 # With BATTERY_DRIVER=custom the driver source is NOT auto-added by
 # common_features.mk, so we add it to SRC below alongside the wireless
@@ -45,7 +45,7 @@ ifeq ($(strip $(WIRELESS_ENABLE)), yes)
         $(WIRELESS_DIR)/md_raw.c \
         $(WIRELESS_DIR)/smsg.c \
         $(WIRELESS_DIR)/module.c \
-        $(WIRELESS_DIR)/battery_custom.c \
+        $(KEYMAP_PATH)/battery_custom.c \
         $(WIRELESS_DIR)/retarget_suspend.c
 
     ifeq ($(strip $(WIRELESS_LPWR_STOP_ENABLE)), yes)

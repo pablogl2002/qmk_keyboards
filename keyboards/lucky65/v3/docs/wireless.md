@@ -60,65 +60,73 @@ the GPIOC bank.
 | Command / state enums, API | `wireless/module.h` |
 | UART framing, checksum, send/receive FSM, `md_info` (state/indicator/bat) | `wireless/module.c` |
 | FIFO message queue (smsg) | `wireless/smsg.{c,h}` |
-| HID report forwarding + battery inquiry cadence (`wireless_task`) | `wireless/wireless.c` |
+| HID report forwarding + generic battery inquiry cadence (`wireless_task`) | `wireless/wireless.c` |
 | USB/wireless transport switching | `wireless/transport.{c,h}` |
 | Sleep/wake state machine | `wireless/lowpower.{c,h}`, `lpwr_wb32.c` |
-| QMK battery feature wiring (`BATTERY_ENABLE` + custom driver) | `keymaps/my-lucky/rules.mk`, `wireless/battery_custom.c` |
-| Battery indicator LEDs + RAW HID query endpoint | `keymaps/my-lucky/keymap.c` |
+| QMK battery feature wiring (`BATTERY_ENABLE` + custom driver) | `keymaps/my-lucky/rules.mk`, `keymaps/my-lucky/battery_custom.c` |
+| Stock-parity charge/battery task, low-battery shutdown, wake hooks | `keymaps/my-lucky/keymap.c` |
+| Battery indicator LEDs | `keymaps/my-lucky/keymap.c` |
 
 ### Battery-relevant notes for this board
 
+These notes describe the current `my-lucky` keymap implementation, which now follows the
+stock Lucky65 V3 firmware behavior recovered from `original_firmware.bin` (details and
+addresses in [`re-findings/FINDINGS.md`](re-findings/FINDINGS.md)).
+
 - **Battery percent source.** `module.c` stores the module's last `0x5C` reply in
-  `md_info.bat`; `md_getp_bat()` exposes it. `wireless/battery_custom.c` implements the QMK
-  custom battery driver (`battery_driver_init` / `battery_driver_sample_percent` → `*md_getp_bat()`),
-  so `battery_get_percent()` is the documented API for host-facing code.
-- **`0x5C` = 0 while on mains.** Observed: when the keyboard is powered by USB (charging), the
-  module replies `0x5C 00` — a mains-powered sentinel, **not** an actual 0 % level. `module.c`
-  tracks `md_bat_received()` (set once the module delivers a real battery report), and
-  `battery_custom.c` holds the **last known good** reading: while the sentinel `0` is in flight
-  the battery API keeps returning the last genuine level instead of bouncing to 0. The indicator
-  therefore treats "on USB transport or B9 high" as a charging state (green pulse) and only maps
-  the white/orange/red discharge band to a real (non-zero) percent.
-- **`0x5B` battery-threshold events.** The module can push unsolicited `0x5B` battery sub-codes:
-  `0x21` (very low → `md_info.bat = 10`), `0x22` (power-off → `bat = 0` +
-  `md_receive_bat_critical_cb()`, which forces sleep), `0x23` (back to normal, ignored). See
-  `wireless/module.c`.
-- **Poll cadence.** `wireless_task()` sends `0xA6 0x53` (INQVOL) every `WLS_INQUIRY_BAT_TIME`
-  (3000 ms) **only when transport is NOT USB** (`wireless.c`). Because the battery feature also
-  needs fresh data on USB, the keymap's `housekeeping_task_user()` polls at the same interval
-  on USB. `BATTERY_SAMPLE_INTERVAL` is set to 3000 ms in `config.h` so `battery_get_percent()`
-  tracks that cadence (default 30 s would be too stale for an indicator).
-- **Charge / cable detect.** B9 (`MM_BAT_CABLE_PIN`) is configured as an input in
-  `keyboard_pre_init_user()`. Its polarity is unverified; `MM_BAT_CABLE_INVERT` in `config.h`
-  flips it. Use `tools/battery/battery_query.py` to see the raw `charging` byte while plugging/unplugging.
-- **Checksum-failed frames are dropped silently** by default (the `WIRELESS_DEBUG` RX dump only
-  runs on the pass branch). `module.c` now logs `RX-CHECKSUM-FAIL` frames so dropped `0x5C`
-  replies are visible in `qmk console`.
-- **Number-row battery bar.** While the Fn layer (1 or 3) is held, the number keys 1-0 render a
-  10-segment bar (`ceil(percent/10)` red segments on battery; green sweep while charging) —
-  see `rgb_matrix_indicators_advanced_user()` in the keymap.
+  `md_info.bat`; `md_getp_bat()` exposes it. The local
+  `keymaps/my-lucky/battery_custom.c` returns the raw value, including a real `0%`, so
+  `battery_get_percent()` no longer masks zero with a last-known-good value.
+- **Charge-detect pins (PA7 / PA15).** Stock reads `GPIOA->IDR` bits 7 and 15 in
+  `FUN_08005a84`: **PA7** is charger/cable present (active high), **PA15** is
+  charge-complete/status (input pull-up). The earlier `PB9` (`MM_BAT_CABLE_PIN`) assumption
+  was wrong; `my-lucky` configures PA7 as input and PA15 as input pull-up in
+  `keyboard_pre_init_user()`.
+- **1 Hz charge-state report + battery query.** `keymap.c`'s
+  `battery_management_task()` sends `0xA6 0x65` (PA7=0, charging stopped), `0xA6 0x64`
+  (PA7=1, PA15=0, charging active), or `0xA6 0x66` (PA7=1, PA15=1, charging done), followed
+  by `0xA6 0x53` battery inquiry, every 1000 ms on both USB and wireless transports. The
+  shared `wireless_task()` 3 s poll is suppressed in `my-lucky/config.h` by setting
+  `WLS_INQUIRY_BAT_TIME` to `0xFFFFFFFF`; `BATTERY_SAMPLE_INTERVAL` is `1000 ms`.
+- **`0x5C` = 0 and real empty battery.** The module replies `0x5C 00` while powered from
+  USB mains. Because charging state is known from PA7 (and USB transport), that sentinel is
+  no longer confused with an empty battery. On battery (`PA7=0`), raw `0` for more than
+  **25 s** triggers the stock shutdown sequence: send `0xA6 0x11` (module USB/power-down
+  mode), wait **20 s**, then force WB32 STOP with matrix columns driven high so keypresses
+  cannot wake; PA7 rising edge (charger insertion) wakes and clears the state. A premature
+  `0x5B 0x22` from the shared parser is normalized to this same sequence.
+- **Battery status LEDs.** `battery_color()` keeps the `my-lucky` scheme:
+  green at full, off in the healthy band, orange when low, red at critical; charging
+  detection uses USB transport or PA7.
+- **`0x5B` status sub-codes.** Stock maps only `0x31`/`0x32`/`0x33`/`0x36` to connection
+  states and ignores battery-threshold sub-codes `0x21`/`0x22`/`0x23`. The shared
+  `module.c` still handles the battery-threshold sub-codes for other keymaps, but
+  `my-lucky` relies on the raw `0x5C` path above.
+- **Sleep, wake and module power.** `my-lucky` enables PC11 UART RX wake (stock behavior;
+  `LPWR_UART_WAKEUP_DISABLE` is not set), wakes on PA7 charger insertion via
+  `lpwr_exti_init_hook()`, and implements stock connection-state idle handling:
+  pairing/disconnected link idle for 30 s → `0xA6 0x11` + 20 s settle → sleep; connected
+  operation uses the 5 min `LPWR_TIMEOUT`. One-shot module commands `0xA6 0x70` (version),
+  `0xA6 0x55` (BT 30-min auto-sleep enable), and `0xA6 0x57` (2.4G 30-min auto-sleep enable)
+  are sent ~100 ms after boot. Shared `wireless/*` files are unchanged; the custom behavior
+  lives only in `keymaps/my-lucky/`.
+- **Checksum-failed frames are dropped silently** by default (the `WIRELESS_DEBUG` RX dump
+  only runs on the pass branch). `module.c` now logs `RX-CHECKSUM-FAIL` frames so dropped
+  `0x5C` replies are visible in `qmk console`.
 
 ### Querying battery from the host
 
-- **USB transport:** RAW HID works. The keymap implements `via_command_user()` (wired from
-  `v3.c`'s `via_command_kb()` default case) for command `0x30`:
-  reply `[0x30, percent, charging, transport, module_state, valid]`. `percent` is the last
-  known good level; `valid` is 1 once the module has delivered a real report (0 while on mains,
-  where the module only reports the sentinel `0`). Host client:
-  `python3 tools/battery/battery_query.py [--keyboard lucky65/v3] [--poll 1] [--json]`, or watch
-  it continuously with `tools/battery/battery_monitor.sh` (trend arrows, CSV logging,
-  disconnect/reconnect markers and a low-level `--notify` threshold). VIA and the encoder commands
-  (`0x20/0x21` in `v3.c`) are untouched.
-- **Wireless transport (BT / 2.4G):** RAW HID is a USB mechanism and **does not exist** over BT
-  or 2.4G. However, the module's own firmware also exposes a **GATT Battery Service**
-  (`0x180f`) to the BT host — BlueZ reports it (e.g. `bluetoothctl info` → "Battery Percentage",
-  or a `keyboard_dev_*` device in `upower -d`) — so the host can read the *live* module
-  percentage straight over BT without any firmware support. `tools/battery/battery_monitor.sh` reads
-  both sources and prefers Bluetooth for the live reading, falling back to USB RAW HID (charging
-  state + last known good) when there is no BT link. The main MCU still polls the module over
-  UART and drives the indicator LEDs locally. Because the module reports the mains sentinel `0`
-  on its UART answer while on USB, the USB-side *live* percent is not observable; the BT GATT
-  value and the on-keyboard LEDs are the live indicators.
+- **On-keyboard:** the `my-lucky` keymap drives the 8-LED case indicator strip from the raw
+  `md_getp_bat()` value and charge state (green/off/orange/red as above).
+- **RAW HID:** the current `my-lucky` binary does not implement the previously documented
+  `via_command_user` command `0x30` battery endpoint (`v3.c` handles `0x0B`, `0x14`, `0x15`,
+  `0x20`, `0x21`, and the default path returns false). The host scripts in
+  `tools/battery/` are only useful with a build/keymap that exposes such an endpoint.
+- **Wireless transport (BT / 2.4G):** RAW HID is a USB mechanism and does not exist over BT
+  or 2.4G. The module firmware exposes a **GATT Battery Service** (`0x180f`) to the BT host
+  — BlueZ reports it (`bluetoothctl info` → "Battery Percentage", or a `keyboard_dev_*`
+  device in `upower -d`) — so the host can read the live module percentage directly over BT.
+  The main MCU still polls the module over UART and drives the indicator LEDs locally.
 
 ---
 
@@ -496,12 +504,15 @@ Rx: [0x5C] [percentage] [checksum]   # Battery level (0-100)
     send ACK
 ```
 
-The host polls every 3000 ms (`WLS_INQUIRY_BAT_TIME`) while in wireless mode. Battery queries
-are suppressed if the message queue is busy (i.e., if there are pending HID reports waiting
-for ACK).
+The generic shared stack polls every 3000 ms (`WLS_INQUIRY_BAT_TIME`) while in wireless
+mode; battery queries are suppressed if the message queue is busy.
 
-> **Lucky65 V3:** also polled on USB via `housekeeping_task_user()` so the indicator tracks the
-> level while on mains power. See the board-specific section at the top.
+> **Lucky65 V3 `my-lucky`:** the keymap overrides this with a 1 Hz stock-parity task that
+> sends the charge-state command (`0xA6 0x64/0x65/0x66` from PA7/PA15) plus `0xA6 0x53` on
+> both USB and wireless transports, and suppresses the shared 3000 ms poll. It also
+> implements the stock 25 s `0%` + 20 s module-settle shutdown and 30 s pairing/disconnected
+> idle timeout. See the board-specific section at the top and
+> [`re-findings/FINDINGS.md`](re-findings/FINDINGS.md).
 
 ---
 
@@ -512,21 +523,29 @@ minutes). The sleep sequence involves both the MCU and the wireless module.
 
 ### Sleep Sequence
 
+The generic shared implementation:
+
 1. Inactivity timeout expires (`LPWR_TIMEOUT`, default 300000 ms)
 2. MCU enters pre-sleep: disables RGB LEDs, calls `suspend_power_down()`
-3. After a brief delay (`LPWR_PRESLEEP_DELAY`, 200 ms), MCU enables the module's sleep timeout
-   by sending the appropriate sub-command (`0x55` for BT, `0x57` for 2.4G)
-4. MCU configures GPIO EXTI wake sources (key matrix lines, UART RX, USB cable detect)
-5. MCU enters stop mode (LP4 on WB32, STOP on STM32)
-6. CPU halted, SRAM retained, peripherals off
+3. After `LPWR_PRESLEEP_DELAY` (200 ms) and `LPWR_STOP_DELAY` (200 ms), MCU configures
+   GPIO EXTI wake sources and enters stop mode (LP4 on WB32, STOP on STM32)
+4. CPU halted, SRAM retained, peripherals off
+
+Stock Lucky65 V3 differences implemented by `my-lucky` only in `keymaps/my-lucky/`:
+
+- Module sleep-timeout commands `0xA6 0x55` (BT) and `0xA6 0x57` (2.4G) are sent once
+  ~100 ms after boot, not before each sleep, along with `0xA6 0x70` (version query).
+- Pairing/disconnected link idle for 30 s sends `0xA6 0x11`, waits 20 s, then forces sleep.
+- Not-charging 0% battery for >25 s sends `0xA6 0x11`, waits 20 s, then forces STOP with
+  matrix-column key wake masked; PA7 charger insertion wakes and clears the state.
+- PA7 rising edge and PC11 UART RX (both edges) are enabled as EXTI wake sources.
 
 ### Wake Sequence
 
-1. GPIO EXTI fires (keypress, UART activity from module, or USB cable insertion)
+1. GPIO EXTI fires (matrix keypress, PC11 UART activity, or PA7 charger insertion)
 2. MCU restores clocks and peripheral configuration
-3. MCU sends device mode command to reset the module connection
-4. MCU re-enables RGB LEDs if they were previously enabled
-5. MCU calls `suspend_wakeup_init()` and returns to normal operation
+3. MCU re-enables RGB LEDs if they were previously enabled
+4. MCU calls `suspend_wakeup_init()` and returns to normal operation
 
 ### Host Suspend/Resume (2.4G Mode)
 
@@ -547,8 +566,12 @@ this as a `0x60` command:
 | Send retry count | 40 | `MD_SEND_PKT_RETRY` |
 | Message queue depth | 40 | `SMSG_NUM` |
 | Max payload size | 50 bytes | `SMSG_PAYLOAD_LEN` |
-| Battery poll interval | 3000 ms | `WLS_INQUIRY_BAT_TIME` |
-| Inactivity timeout | 300000 ms (5 min) | `LPWR_TIMEOUT` |
+| Battery poll interval (generic shared stack) | 3000 ms | `WLS_INQUIRY_BAT_TIME` |
+| Battery poll interval (`my-lucky`, stock parity) | 1000 ms | `BATTERY_SAMPLE_INTERVAL` / keymap task |
+| Low-battery zero threshold | 25000 ms | keymap task |
+| Module settle delay before shutdown | 20000 ms | keymap task |
+| Connection-state idle timeout (pairing/disconnected) | 30000 ms | keymap task |
+| Inactivity timeout (connected) | 300000 ms (5 min) | `LPWR_TIMEOUT` |
 | Pre-sleep delay | 200 ms | `LPWR_PRESLEEP_DELAY` |
 | Stop entry delay | 200 ms | `LPWR_STOP_DELAY` |
 | Wakeup delay | 200 ms | `LPWR_WAKEUP_DELAY` |

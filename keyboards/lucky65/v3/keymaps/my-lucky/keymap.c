@@ -159,6 +159,30 @@ static uint16_t s_held_dev_keycode = KC_NO;
 static uint32_t s_held_dev_start   = 0;
 static bool     s_pair_armed       = false;
 
+/* Stock firmware battery-management timers/state (my-lucky only). */
+#define BAT_CHARGE_TASK_INTERVAL_MS     1000
+#define BAT_LOW_ZERO_TIMEOUT_MS         25000
+#define BAT_SHUTDOWN_MODULE_DELAY_MS    20000
+#define MODULE_IDLE_DISCONNECT_MS       30000
+#define MODULE_INIT_DELAY_MS            100
+
+static bool     s_low_battery_shutdown = false;
+static bool     s_low_battery_sleep_armed = false;
+static uint32_t s_zero_battery_since = 0;
+static uint32_t s_shutdown_start = 0;
+static uint8_t  s_last_md_state = MD_STATE_NONE;
+static uint32_t s_md_state_since = 0;
+static bool     s_md_idle_shutdown = false;
+static uint32_t s_md_idle_start = 0;
+
+static inline bool charge_present_pin(void) {
+    return gpio_read_pin(BAT_CHARGE_PRESENT_PIN);
+}
+
+static inline bool charge_done_pin(void) {
+    return gpio_read_pin(BAT_CHARGE_DONE_PIN);
+}
+
 /* LED index of the connection key currently blinking. 0xFF = none
  * (fall back to the case strip). Populated from the physical matrix
  * position, because the WS2812 chain order differs from keyboard.json. */
@@ -197,23 +221,10 @@ static inline bool is_pairable_dev_keycode(uint16_t keycode) {
 static void battery_color(uint8_t *r, uint8_t *g, uint8_t *b) {
     uint8_t level = *md_getp_bat();
 
-    /* Charging detection.
-     *  - USB transport: cable present switches the keyboard to USB. This
-     *    is the reliable, polarity-independent signal.
-     *  - B9 cable-detect pin: the only signal available in wireless mode
-     *    (the module's 0x5C 00 "on mains" sentinel only appears on USB).
-     *    Its polarity is unverified; MM_BAT_CABLE_INVERT flips it. */
-    bool charging = (get_transport() == TRANSPORT_USB);
-#ifdef MM_BAT_CABLE_PIN
-    if (!charging) {
-        bool b9 = gpio_read_pin(MM_BAT_CABLE_PIN);
-#ifdef MM_BAT_CABLE_INVERT
-        charging = !b9;
-#else
-        charging = b9;
-#endif
-    }
-#endif
+    /* Charging detection — stock PA7 (active-high charger present) plus USB
+     * transport as in the previous my-lucky behaviour. Battery level colour
+     * bands (green / off / orange / red) are intentionally unchanged. */
+    bool charging = (get_transport() == TRANSPORT_USB) || charge_present_pin();
 
     if (charging) {
         if (level >= BAT_LEVEL_FULL) {
@@ -335,10 +346,127 @@ bool rgb_matrix_indicators_advanced_user(uint8_t led_min, uint8_t led_max) {
 }
 
 /* ============================================================
- * Housekeeping — USB-transport battery polling (because
- * wireless_task() only polls when transport != USB) and the
- * timer-driven hold-to-pair trigger for connection keys.
+ * Battery / charge management — stock parity in my-lucky only.
+ *
+ *  - 1 Hz charging-state report (A6 64/65/66) + battery query (A6 53)
+ *  - PA7/PA15 charge pins; USB-mains sentinel no longer hides real 0%
+ *  - not-charging 0% for >25 s -> module USB-mode command + 20 s settle
+ *    -> forced STOP with key wake masked; PA7 rising edge wakes
+ *  - pairing/disconnected link idle >30 s -> module USB-mode + 20 s -> sleep
+ *  - module auto-sleep timeouts (A6 55/57) + version query (A6 70) at boot
  * ============================================================ */
+static void battery_management_task(void) {
+    static uint32_t bat_cmd_timer = 0;
+    static bool     first_poll = true;
+    static bool     module_init_sent = false;
+    static uint32_t module_init_start = 0;
+
+    bool charge_present = charge_present_pin();
+    bool charge_done = charge_done_pin();
+    uint8_t level = *md_getp_bat();
+
+    /* One-shot module initialisation, delayed ~100 ms like the stock FW. */
+    if (!module_init_sent) {
+        if (module_init_start == 0) {
+            module_init_start = timer_read32();
+            if (module_init_start == 0) {
+                module_init_start = 1;
+            }
+        }
+        if (timer_elapsed32(module_init_start) >= MODULE_INIT_DELAY_MS) {
+            md_send_devctrl(MD_SND_CMD_DEVCTRL_FW_VERSION);   /* A6 70 */
+            md_send_devctrl(MD_SND_CMD_DEVCTRL_SLEEP_BT_EN);  /* A6 55 */
+            md_send_devctrl(MD_SND_CMD_DEVCTRL_SLEEP_2G4_EN); /* A6 57 */
+            module_init_sent = true;
+        }
+    }
+
+    /* Stock connection-state idle handling: pairing/disconnected link goes
+     * to sleep quickly (30 s idle + 20 s module-settle), while connected
+     * operation uses the normal 5 min LPWR_TIMEOUT. */
+    uint8_t md_state = *md_getp_state();
+    if (md_state != s_last_md_state) {
+        s_last_md_state = md_state;
+        s_md_state_since = timer_read32();
+        s_md_idle_shutdown = false;
+    }
+    if (md_state == MD_STATE_PAIRING || md_state == MD_STATE_DISCONNECTED) {
+        if (!s_md_idle_shutdown && timer_elapsed32(s_md_state_since) >= MODULE_IDLE_DISCONNECT_MS) {
+            s_md_idle_shutdown = true;
+            s_md_idle_start = timer_read32();
+            if (s_md_idle_start == 0) {
+                s_md_idle_start = 1;
+            }
+            md_send_devctrl(MD_SND_CMD_DEVCTRL_USB); /* A6 11 */
+        }
+        if (s_md_idle_shutdown && timer_elapsed32(s_md_idle_start) >= BAT_SHUTDOWN_MODULE_DELAY_MS) {
+            s_md_idle_shutdown = false;
+            if (lpwr_get_state() == LPWR_NORMAL) {
+                lpwr_set_timeout_manual(true);
+            }
+        }
+    } else {
+        s_md_idle_shutdown = false;
+    }
+
+    /* Low-battery shutdown: only when cable/charger is not present. */
+    if (charge_present || level > 15) {
+        s_zero_battery_since = 0;
+        if (s_low_battery_sleep_armed) {
+            lpwr_set_timeout_manual(false);
+        }
+        s_low_battery_shutdown = false;
+        s_low_battery_sleep_armed = false;
+    } else if (level == 0) {
+        if (s_zero_battery_since == 0) {
+            s_zero_battery_since = timer_read32();
+            if (s_zero_battery_since == 0) {
+                s_zero_battery_since = 1;
+            }
+        }
+        if (!s_low_battery_shutdown && timer_elapsed32(s_zero_battery_since) > BAT_LOW_ZERO_TIMEOUT_MS) {
+            s_low_battery_shutdown = true;
+            s_low_battery_sleep_armed = false;
+            s_shutdown_start = timer_read32();
+            if (s_shutdown_start == 0) {
+                s_shutdown_start = 1;
+            }
+            md_send_devctrl(MD_SND_CMD_DEVCTRL_USB); /* A6 11 */
+        }
+    }
+    if (s_low_battery_shutdown && !s_low_battery_sleep_armed &&
+        timer_elapsed32(s_shutdown_start) >= BAT_SHUTDOWN_MODULE_DELAY_MS) {
+        s_low_battery_sleep_armed = true;
+        if (lpwr_get_state() == LPWR_NORMAL) {
+            lpwr_set_timeout_manual(true);
+        }
+    }
+
+    /* 1 Hz stock charge-state report + battery query, both transports.
+     * Stop polling while the 20 s module-settle window is running so the
+     * CH582F can actually drop out of active wireless mode. */
+    if (module_init_sent && lpwr_get_state() == LPWR_NORMAL &&
+        !s_low_battery_shutdown && !s_md_idle_shutdown) {
+        if (first_poll || timer_elapsed32(bat_cmd_timer) >= BAT_CHARGE_TASK_INTERVAL_MS) {
+            uint8_t charge_cmd;
+            if (!charge_present) {
+                charge_cmd = MD_SND_CMD_DEVCTRL_CHARGING_STOP;  /* A6 65 */
+            } else if (charge_done) {
+                charge_cmd = MD_SND_CMD_DEVCTRL_CHARGING_DONE;  /* A6 66 */
+            } else {
+                charge_cmd = MD_SND_CMD_DEVCTRL_CHARGING;       /* A6 64 */
+            }
+            md_send_devctrl(charge_cmd);
+            /* Direct subcommand send matches stock back-to-back queueing;
+             * md_inquire_bat() would reject because the charge frame just
+             * made smsg_is_busy() true. */
+            md_send_devctrl(MD_SND_CMD_DEVCTRL_INQVOL);          /* A6 53 */
+            bat_cmd_timer = timer_read32();
+            first_poll = false;
+        }
+    }
+}
+
 void housekeeping_task_user(void) {
     /* hold-to-pair: once the held key has exceeded the threshold,
      * send the pairing command and start the fast pair blink. The
@@ -353,29 +481,7 @@ void housekeeping_task_user(void) {
         }
     }
 
-    /* USB-transport battery poll (matches WLS_INQUIRY_BAT_TIME). */
-    static uint32_t bat_timer = 0;
-    if (get_transport() == TRANSPORT_USB) {
-        if (timer_elapsed32(bat_timer) >= WLS_INQUIRY_BAT_TIME) {
-            if (md_inquire_bat()) {
-                bat_timer = timer_read32();
-            }
-        }
-    }
-
-    /* TEMPORARY — cable-detect pin diagnostic. Prints the B9 pin state,
-     * battery level and derived charging flag once per second so we can
-     * determine B9's polarity. Plug/unplug the USB cable while running
-     * `qmk console` and compare the printed pin value. */
-    static uint32_t dbg_timer = 0;
-    if (timer_elapsed32(dbg_timer) >= 1000) {
-        dbg_timer = timer_read32();
-        uint8_t b9 = 0xFF;
-#ifdef MM_BAT_CABLE_PIN
-        b9 = gpio_read_pin(MM_BAT_CABLE_PIN);
-#endif
-        uprintf("cable: B9=%d bat=%d%% transport=%d charging-dbg\n", b9, *md_getp_bat(), get_transport());
-    }
+    battery_management_task();
 }
 
 /* ============================================================
@@ -452,9 +558,10 @@ void keyboard_pre_init_user(void) {
     gpio_set_pin_output(A9);
     gpio_write_pin_high(A9);
 
-#ifdef MM_BAT_CABLE_PIN
-    gpio_set_pin_input(MM_BAT_CABLE_PIN);
-#endif
+    /* Stock charge-detect pins: PA7 floating input (charger present),
+     * PA15 input pull-up (charge complete/status). */
+    gpio_set_pin_input(BAT_CHARGE_PRESENT_PIN);
+    gpio_set_pin_input_high(BAT_CHARGE_DONE_PIN);
 
     wait_ms(10);
 }
@@ -476,4 +583,56 @@ void keyboard_post_init_user(void) {
     /* Starting base layer: Win (layer 0). Mac mode is reachable
      * via LK_MACSWITCH on LALT (Win Fn) which toggles to layer 2. */
     default_layer_set((layer_state_t)1 << 0);
+}
+
+/* ============================================================
+ * my-lucky-only low-power hooks (stock battery parity)
+ * ============================================================ */
+
+bool lpwr_is_allow_timeout_hook(void) {
+    if (s_low_battery_shutdown) {
+        return s_low_battery_sleep_armed &&
+               timer_elapsed32(s_shutdown_start) >= BAT_SHUTDOWN_MODULE_DELAY_MS;
+    }
+    /* If the module sends 0x5B 0x22 early, normalise it to the stock
+     * 25 s zero-level + 20 s module-settle shutdown path instead of
+     * dropping straight into STOP. */
+    if (lpwr_get_timeout_manual() && *md_getp_bat() == 0 && !charge_present_pin()) {
+        if (s_zero_battery_since == 0) {
+            s_zero_battery_since = timer_read32();
+            if (s_zero_battery_since == 0) {
+                s_zero_battery_since = 1;
+            }
+        }
+        return false;
+    }
+    return true;
+}
+
+void lpwr_exti_init_hook(void) {
+    if (s_low_battery_shutdown) {
+        static const pin_t col_pins[] = MATRIX_COL_PINS;
+        for (uint8_t i = 0; i < ARRAY_SIZE(col_pins); i++) {
+            if (col_pins[i] != NO_PIN) {
+                /* Stock low-battery shutdown drives matrix columns high so
+                 * keypresses cannot generate a falling edge on the rows. */
+                gpio_set_pin_output_push_pull(col_pins[i]);
+                gpio_write_pin_high(col_pins[i]);
+            }
+        }
+    }
+
+    /* Stock also wakes on charger insertion (PA7 rising edge). */
+    gpio_set_pin_input(BAT_CHARGE_PRESENT_PIN);
+    palEnableLineEvent(BAT_CHARGE_PRESENT_PIN, PAL_EVENT_MODE_RISING_EDGE);
+}
+
+void lpwr_stop_hook_post(void) {
+    /* Charger insertion wakes the low-battery shutdown and clears its state. */
+    if (s_low_battery_shutdown && charge_present_pin()) {
+        s_low_battery_shutdown = false;
+        s_low_battery_sleep_armed = false;
+        s_zero_battery_since = 0;
+        lpwr_set_timeout_manual(false);
+    }
 }
