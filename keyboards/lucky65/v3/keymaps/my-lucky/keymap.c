@@ -67,11 +67,12 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
      * LAlt = Win <-> Mac toggle, wide spacebar = OUT_BT5. */
     [1] = LAYOUT(KC_GRV, KC_F1, KC_F2, KC_F3, KC_F4, KC_F5, KC_F6, KC_F7, KC_F8, KC_F9, KC_F10, KC_F11, KC_F12, EE_CLR, _______, RM_TOGG, LK_OUT_BT1, LK_OUT_BT2, LK_OUT_BT3, LK_OUT_2G4, LK_OUT_USB, _______, _______, _______, _______, _______, _______, _______, RM_NEXT, _______, _______, BL_TOGG, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, RM_NEXT, _______, _______, _______, _______, _______, _______, _______, _______, KC_MPLY, KC_MUTE, _______, _______, _______, MO(4), KC_VOLU, _______, LK_PAIR, GU_TOGG, LK_MACSWITCH, LK_OUT_BT5, LK_OUT_BT5, LK_OUT_BT5, _______, _______, _______, _______, KC_MPRV, KC_VOLD, KC_MNXT),
 
-    /* Layer 2 — Mac base. Bottom row swaps LGUI/LALT positions; Fn = MO(3). */
-    [2] = LAYOUT(QK_GESC, KC_1, KC_2, KC_3, KC_4, KC_5, KC_6, KC_7, KC_8, KC_9, KC_0, KC_MINS, KC_EQL, KC_BSPC, KC_INS, KC_TAB, KC_Q, KC_W, KC_E, KC_R, KC_T, KC_Y, KC_U, KC_I, KC_O, KC_P, KC_LBRC, KC_RBRC, KC_BSLS, KC_DEL, KC_CAPS, KC_A, KC_S, KC_D, KC_F, KC_G, KC_H, KC_J, KC_K, KC_L, KC_SCLN, KC_QUOT, KC_BSLS, KC_ENT, KC_PGUP, KC_LSFT, KC_Z, KC_X, KC_C, KC_V, KC_B, KC_N, KC_M, KC_COMM, KC_DOT, KC_SLSH, KC_RSFT, KC_UP, KC_PGDN, KC_LCTL, KC_LALT, KC_LGUI, KC_SPC, KC_SPC, KC_SPC, KC_MUTE, KC_RGUI, MO(3), KC_RCTL, KC_LEFT, KC_DOWN, KC_RGHT),
+    /* Layer 2 — Mac base. Mirrors layer 0 except bottom-row modifier roles
+     * (Option/Command swap) and Fn remains on the same physical key. */
+    [2] = LAYOUT(KC_ESC, KC_1, KC_2, KC_3, KC_4, KC_5, KC_6, KC_7, KC_8, KC_9, KC_0, KC_MINS, KC_EQL, KC_BSPC, KC_DEL, KC_TAB, KC_Q, KC_W, KC_E, KC_R, KC_T, KC_Y, KC_U, KC_I, KC_O, KC_P, KC_LBRC, KC_RBRC, KC_BSLS, KC_HOME, KC_CAPS, KC_A, KC_S, KC_D, KC_F, KC_G, KC_H, KC_J, KC_K, KC_L, KC_SCLN, KC_QUOT, KC_BSLS, KC_ENT, KC_END, KC_LSFT, KC_Z, KC_X, KC_C, KC_V, KC_B, KC_N, KC_M, KC_COMM, KC_DOT, KC_SLSH, KC_RSFT, KC_UP, KC_NUBS, KC_LCTL, KC_LALT, KC_LGUI, KC_SPC, KC_SPC, KC_SPC, KC_MUTE, KC_RGUI, KC_RALT, MO(3), KC_LEFT, KC_DOWN, KC_RGHT),
 
-    /* Layer 3 — Mac Fn. Q/W/E/R/T map to OUT_USB / OUT_BT1..4 here. */
-    [3] = LAYOUT(QK_CLEAR_EEPROM, KC_F1, KC_F2, KC_F3, KC_F4, KC_F5, KC_F6, KC_F7, KC_F8, KC_F9, KC_F10, KC_F11, KC_F12, EE_CLR, _______, KC_GRV, LK_OUT_USB, LK_OUT_BT1, LK_OUT_BT2, LK_OUT_BT3, LK_OUT_BT4, _______, _______, _______, _______, _______, _______, _______, RM_NEXT, _______, _______, _______, LK_UNPAIR, _______, _______, _______, KC_SCRL, KC_PAUS, KC_HOME, KC_END, _______, _______, RM_NEXT, RM_HUEU, _______, _______, _______, _______, _______, _______, _______, LK_BAT, _______, _______, _______, _______, MO(4), RM_VALU, LK_OUT_2G4, LK_PAIR, _______, LK_MACSWITCH, LK_OUT_BT5, LK_OUT_BT5, LK_OUT_BT5, _______, _______, _______, _______, RM_SPDD, RM_VALD, RM_SPDU),
+    /* Layer 3 — Mac Fn. Mirrors layer 1 exactly so behavior matches Windows. */
+    [3] = LAYOUT(KC_GRV, KC_F1, KC_F2, KC_F3, KC_F4, KC_F5, KC_F6, KC_F7, KC_F8, KC_F9, KC_F10, KC_F11, KC_F12, EE_CLR, _______, RM_TOGG, LK_OUT_BT1, LK_OUT_BT2, LK_OUT_BT3, LK_OUT_2G4, LK_OUT_USB, _______, _______, _______, _______, _______, _______, _______, RM_NEXT, _______, _______, BL_TOGG, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, RM_NEXT, _______, _______, _______, _______, _______, _______, _______, _______, KC_MPLY, KC_MUTE, _______, _______, _______, MO(4), KC_VOLU, _______, LK_PAIR, GU_TOGG, LK_MACSWITCH, LK_OUT_BT5, LK_OUT_BT5, LK_OUT_BT5, _______, _______, _______, _______, KC_MPRV, KC_VOLD, KC_MNXT),
 
     /* Layer 4 — reset / recovery. Esc and W = QK_BOOT; E = reprovision
      * current wireless slot (clean + identity + pair); R = cycle inactivity
@@ -280,6 +281,19 @@ static uint8_t conn_led_for_matrix(uint8_t row, uint8_t col) {
 static inline bool is_pairable_dev_keycode(uint16_t keycode) {
     return keycode == LK_OUT_BT1 || keycode == LK_OUT_BT2 || keycode == LK_OUT_BT3 || keycode == LK_OUT_BT4 || keycode == LK_OUT_BT5 || keycode == LK_OUT_2G4;
 }
+
+static bool mac_mode_active(void) {
+    return get_highest_layer(default_layer_state) == 2;
+}
+
+static void toggle_mac_mode(void) {
+    default_layer_set(mac_mode_active() ? ((layer_state_t)1 << 0) : ((layer_state_t)1 << 2));
+}
+
+/* Fn + Left Ctrl + Left arrow chord state (physical positions 4,0 and 4,12). */
+static bool s_chord_ctrl_down = false;
+static bool s_chord_left_consumed = false;
+static bool s_chord_triggered = false;
 
 /* ------------------------------------------------------------------
  * Battery colour for the case strip (LEDs 0..7).
@@ -579,6 +593,11 @@ static void battery_management_task(void) {
 }
 
 void housekeeping_task_user(void) {
+    if (!layer_state_is(1) && !layer_state_is(3)) {
+        s_chord_ctrl_down     = false;
+        s_chord_left_consumed = false;
+    }
+
     /* hold-to-pair: once the held key has exceeded the threshold,
      * send the pairing command and start the fast pair blink. The
      * _armed flag guarantees this fires only once per press. */
@@ -599,6 +618,45 @@ void housekeeping_task_user(void) {
  * process_record_user — handle every custom keycode.
  * ============================================================ */
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
+    /* Fn + Left Ctrl + Left arrow toggles Win/Mac base layer. Intercept the
+     * physical positions because layer 1/3 remap Ctrl/Left to other actions. */
+    const bool at_chord_ctrl = record->event.key.row == 4 && record->event.key.col == 0;
+    const bool at_chord_left = record->event.key.row == 4 && record->event.key.col == 12;
+    const bool fn_active     = layer_state_is(1) || layer_state_is(3);
+
+    if (at_chord_ctrl) {
+        if (record->event.pressed) {
+            if (fn_active) {
+                s_chord_ctrl_down = true;
+                s_chord_triggered = false;
+                return false; /* suppress layer-1/3 LK_PAIR on Ctrl press */
+            }
+        } else if (s_chord_ctrl_down) {
+            s_chord_ctrl_down = false;
+            if (!s_chord_triggered) {
+                /* Preserve the existing Fn+Ctrl pair shortcut when no chord. */
+                md_send_devctrl(MD_SND_CMD_DEVCTRL_PAIR);
+                start_pair_blink();
+            }
+            return false;
+        }
+    }
+
+    if (at_chord_left) {
+        if (record->event.pressed) {
+            if (fn_active && s_chord_ctrl_down) {
+                toggle_mac_mode();
+                s_chord_triggered    = true;
+                s_chord_left_consumed = true;
+                start_double_blink();
+                return false;
+            }
+        } else if (s_chord_left_consumed) {
+            s_chord_left_consumed = false;
+            return false;
+        }
+    }
+
 #if LED_INDEX_SWEEP_TEST
     /* TEMPORARY sweep: each press advances the lit LED and prints it.
      * The pressed key still passes through (we return true below). */
@@ -635,11 +693,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 return false;
             case LK_MACSWITCH: {
                 /* Cycle base layer: Win (layer 0) <-> Mac (layer 2). */
-                uint8_t base = get_highest_layer(default_layer_state);
-                if (base == 2)
-                    default_layer_set((layer_state_t)1 << 0);
-                else
-                    default_layer_set((layer_state_t)1 << 2);
+                toggle_mac_mode();
                 return false;
             }
             case LK_PROVISION: {
