@@ -74,11 +74,11 @@
 /* 6KRO face for BT; protocol still sends the NKRO bitmap via 0xA2. */
 #define WLS_KEYBOARD_REPORT_KEYS KEYBOARD_REPORT_KEYS
 
-/* BLE advertising / 2.4G dongle identity strings. */
-#define MD_BT1_NAME "Lucky65 BT1"
-#define MD_BT2_NAME "Lucky65 BT2"
-#define MD_BT3_NAME "Lucky65 BT3"
-#define MD_BT4_NAME "Lucky65 BT4"
-#define MD_BT5_NAME "Lucky65 BT5"
-#define MD_DONGLE_MANUFACTURER "Lucky"
-#define MD_DONGLE_PRODUCT "Lucky65 Dongle"
+/* BLE advertising / 2.4G dongle identity strings — stock Lucky65 V3 names. */
+#define MD_BT1_NAME "Lucky65 V3 BT-1"
+#define MD_BT2_NAME "Lucky65 V3 BT-2"
+#define MD_BT3_NAME "Lucky65 V3 BT-3"
+#define MD_BT4_NAME "Lucky65 V3 BT4"
+#define MD_BT5_NAME "Lucky65 V3 BT5"
+#define MD_DONGLE_MANUFACTURER "LEKU"
+#define MD_DONGLE_PRODUCT "Lucky65 V3 2.4G"

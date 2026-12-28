@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include QMK_KEYBOARD_H
+#include "eeconfig.h"
+#include "raw_hid.h"
 #include "wireless.h"
+
+/* Not declared in wireless/lowpower.h even though it is defined in lowpower.c. */
+void lpwr_set_timeout_value(uint32_t timeout);
 
 /* ============================================================
  * User keycodes — based on the my-lucky2 VIA layout.
@@ -17,11 +22,15 @@
  *     13     -> QK_BOOT
  *     19     -> KC_MUTE
  *     64..70 -> LK_OUT_USB / LK_OUT_BT1..5 / LK_OUT_2G4
+ *     LK_PROVISION is a service-layer key (see layer 4): full clean +
+ *     BLE name / dongle USB identity + pair for the current wireless slot.
+ *     LK_TIMEOUT cycles the 1/3/5/10/20/30-minute inactivity timeout profile
+ *     (persisted in EEPROM user data).
  *
  * Keys are listed in LAYOUT macro order, one source line per
  * physical matrix row (15 / 15 / 15 / 14 / 13 = 72 keys).
  * ============================================================ */
-enum lucky65_v3_user_keycodes { LK_OUT_USB = SAFE_RANGE, LK_OUT_BT1, LK_OUT_BT2, LK_OUT_BT3, LK_OUT_BT4, LK_OUT_BT5, LK_OUT_2G4, LK_PAIR, LK_UNPAIR, LK_BAT, LK_MACSWITCH };
+enum lucky65_v3_user_keycodes { LK_OUT_USB = SAFE_RANGE, LK_OUT_BT1, LK_OUT_BT2, LK_OUT_BT3, LK_OUT_BT4, LK_OUT_BT5, LK_OUT_2G4, LK_PAIR, LK_UNPAIR, LK_BAT, LK_MACSWITCH, LK_PROVISION, LK_TIMEOUT };
 
 static void switch_devs(uint8_t new_devs, bool reset) {
     wireless_devs_change(wireless_get_current_devs(), new_devs, reset);
@@ -64,8 +73,10 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     /* Layer 3 — Mac Fn. Q/W/E/R/T map to OUT_USB / OUT_BT1..4 here. */
     [3] = LAYOUT(QK_CLEAR_EEPROM, KC_F1, KC_F2, KC_F3, KC_F4, KC_F5, KC_F6, KC_F7, KC_F8, KC_F9, KC_F10, KC_F11, KC_F12, EE_CLR, _______, KC_GRV, LK_OUT_USB, LK_OUT_BT1, LK_OUT_BT2, LK_OUT_BT3, LK_OUT_BT4, _______, _______, _______, _______, _______, _______, _______, RM_NEXT, _______, _______, _______, LK_UNPAIR, _______, _______, _______, KC_SCRL, KC_PAUS, KC_HOME, KC_END, _______, _______, RM_NEXT, RM_HUEU, _______, _______, _______, _______, _______, _______, _______, LK_BAT, _______, _______, _______, _______, MO(4), RM_VALU, LK_OUT_2G4, LK_PAIR, _______, LK_MACSWITCH, LK_OUT_BT5, LK_OUT_BT5, LK_OUT_BT5, _______, _______, _______, _______, RM_SPDD, RM_VALD, RM_SPDU),
 
-    /* Layer 4 — reset / recovery. Esc and W = QK_BOOT; matrix[2][9] (L key) = WBAT. */
-    [4] = LAYOUT(QK_BOOT, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, QK_BOOT, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, LK_BAT, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______),
+    /* Layer 4 — reset / recovery. Esc and W = QK_BOOT; E = reprovision
+     * current wireless slot (clean + identity + pair); R = cycle inactivity
+     * timeout profile; L = WBAT. */
+    [4] = LAYOUT(QK_BOOT, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, QK_BOOT, LK_PROVISION, LK_TIMEOUT, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, LK_BAT, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______),
 };
 
 #if defined(ENCODER_MAP_ENABLE)
@@ -127,6 +138,10 @@ led_config_t g_led_config = {
 #define DBL_BLINK_PHASES 4
 /* Fast pairing blink period: 100 ms (50 on / 50 off). */
 #define PAIR_BLINK_PERIOD_MS 100
+/* Slow link-lost blink: 1200 ms period (600 ms on / 600 ms off). */
+#define DISCONNECT_BLINK_PERIOD_MS 1200
+/* Slow critical-battery red blink: 1000 ms period (500 ms on / 500 ms off). */
+#define BAT_CRITICAL_BLINK_PERIOD_MS 1000
 
 /* TEMPORARY — LED index sweep test. Set to 1 to light exactly one
  * per-key LED (white) at a time. Each keypress advances the index by 1
@@ -138,7 +153,8 @@ led_config_t g_led_config = {
 static uint8_t s_sweep_led = BAT_INDICATOR_LED_BEGIN + BAT_INDICATOR_LED_COUNT; /* start at LED 8 */
 #endif
 
-/* 0 = idle, 1 = double-blink after tap, 2 = fast blink while pairing. */
+/* 0 = idle, 1 = double-blink after tap, 2 = fast blink while pairing,
+ * 3 = slow blink while wireless link is disconnected. */
 static uint8_t  s_blink_mode  = 0;
 static uint32_t s_blink_start = 0;
 
@@ -149,6 +165,11 @@ static void start_double_blink(void) {
 
 static void start_pair_blink(void) {
     s_blink_mode  = 2;
+    s_blink_start = timer_read32();
+}
+
+static void start_disconnect_blink(void) {
+    s_blink_mode  = 3;
     s_blink_start = timer_read32();
 }
 
@@ -177,6 +198,12 @@ static uint32_t s_md_state_since = 0;
 static bool     s_md_idle_shutdown = false;
 static uint32_t s_md_idle_start = 0;
 
+/* Stock inactivity timeout profiles: 1..7 -> ms. */
+static const uint32_t timeout_profile_table[] = {
+    60000, 180000, 300000, 600000, 1200000, 1800000, 300000,
+};
+static uint8_t s_timeout_profile = 7;
+
 static inline bool charge_present_pin(void) {
     return gpio_read_pin(BAT_CHARGE_PRESENT_PIN);
 }
@@ -185,10 +212,54 @@ static inline bool charge_done_pin(void) {
     return gpio_read_pin(BAT_CHARGE_DONE_PIN);
 }
 
+static inline bool battery_is_charging(void) {
+    return (get_transport() == TRANSPORT_USB) || charge_present_pin();
+}
+
+static uint32_t timeout_profile_to_ms(uint8_t profile) {
+    if (profile < 1 || profile > 7) {
+        return 300000;
+    }
+    return timeout_profile_table[profile - 1];
+}
+
+static void apply_timeout_profile(uint8_t profile) {
+    if (profile < 1 || profile > 7) {
+        profile = 7;
+    }
+    s_timeout_profile = profile;
+    lpwr_set_timeout_value(timeout_profile_to_ms(profile));
+}
+
+static void load_timeout_profile(void) {
+    uint8_t profile = (uint8_t)(eeconfig_read_user() & 0xFF);
+    apply_timeout_profile((profile >= 1 && profile <= 7) ? profile : 7);
+}
+
+static void save_timeout_profile(uint8_t profile) {
+    if (profile < 1 || profile > 7) {
+        return;
+    }
+    apply_timeout_profile(profile);
+    eeconfig_update_user((uint32_t)profile);
+}
+
+
 /* LED index of the connection key currently blinking. 0xFF = none
  * (fall back to the case strip). Populated from the physical matrix
  * position, because the WS2812 chain order differs from keyboard.json. */
 static uint8_t s_conn_led = 0xFF;
+
+static bool provision_current_device(void) {
+    uint8_t dev = wireless_get_current_devs();
+    if (dev == DEVS_USB) {
+        return false;
+    }
+    s_conn_led = 0xFF;
+    switch_devs(dev, true);
+    start_pair_blink();
+    return true;
+}
 
 /* Map a pressed connection key (by matrix row/col) to its physical LED.
  * Measured with the sweep test:
@@ -226,7 +297,7 @@ static void battery_color(uint8_t *r, uint8_t *g, uint8_t *b) {
     /* Charging detection — stock PA7 (active-high charger present) plus USB
      * transport as in the previous my-lucky behaviour. Battery level colour
      * bands (green / off / orange / red) are intentionally unchanged. */
-    bool charging = (get_transport() == TRANSPORT_USB) || charge_present_pin();
+    bool charging = battery_is_charging();
 
     if (charging) {
         if (level >= BAT_LEVEL_FULL) {
@@ -277,6 +348,15 @@ static void indicator_render(uint8_t led_min, uint8_t led_max) {
     uint8_t r = 0, g = 0, b = 0;
     battery_color(&r, &g, &b);
 
+    /* Critical battery (<=10%, not charging): slow red blink; otherwise keep
+     * the static green/off/orange/red battery status scheme. */
+    if (!battery_is_charging() && *md_getp_bat() <= BAT_LEVEL_WARN_BOUND &&
+        ((timer_read32() / (BAT_CRITICAL_BLINK_PERIOD_MS / 2)) & 1U)) {
+        r = 0;
+        g = 0;
+        b = 0;
+    }
+
     /* Connection blink: light the physical key LED blue on/off. The
      * case strip keeps its battery colour. 0xFF = no key (blink the
      * case strip instead). */
@@ -294,6 +374,13 @@ static void indicator_render(uint8_t led_min, uint8_t led_max) {
             stop_blink();
         } else {
             blink_on = (((timer_read32() / (PAIR_BLINK_PERIOD_MS / 2)) & 1U) == 0);
+        }
+    } else if (s_blink_mode == 3) {
+        if (get_transport() == TRANSPORT_USB || *md_getp_state() == MD_STATE_CONNECTED ||
+            *md_getp_state() == MD_STATE_NONE || *md_getp_state() == MD_STATE_REJECT) {
+            stop_blink();
+        } else {
+            blink_on = (((timer_read32() / (DISCONNECT_BLINK_PERIOD_MS / 2)) & 1U) == 0);
         }
     }
 
@@ -392,6 +479,28 @@ static void battery_management_task(void) {
         s_md_state_since = timer_read32();
         s_md_idle_shutdown = false;
     }
+
+    /* Persistent link-state indication: fast blink while pairing, slow blink
+     * while a selected wireless link is disconnected, off when connected/USB. */
+    if (get_transport() == TRANSPORT_WLS) {
+        if (md_state == MD_STATE_PAIRING) {
+            if (s_blink_mode != 2) {
+                start_pair_blink();
+            }
+        } else if (md_state == MD_STATE_DISCONNECTED) {
+            if (s_blink_mode == 0) {
+                start_disconnect_blink();
+            }
+        } else if (md_state == MD_STATE_CONNECTED || md_state == MD_STATE_NONE ||
+                   md_state == MD_STATE_REJECT) {
+            if (s_blink_mode == 2 || s_blink_mode == 3) {
+                stop_blink();
+            }
+        }
+    } else if (s_blink_mode == 2 || s_blink_mode == 3) {
+        stop_blink();
+    }
+
     if (md_state == MD_STATE_PAIRING || md_state == MD_STATE_DISCONNECTED) {
         if (!s_md_idle_shutdown && timer_elapsed32(s_md_state_since) >= MODULE_IDLE_DISCONNECT_MS) {
             s_md_idle_shutdown = true;
@@ -533,6 +642,19 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                     default_layer_set((layer_state_t)1 << 2);
                 return false;
             }
+            case LK_PROVISION: {
+                /* Explicit service action: clean the paired peer and re-send
+                 * this slot's BLE name (BT) or dongle identity (2.4G), then
+                 * enter pairing. Only meaningful for a selected wireless slot. */
+                provision_current_device();
+                return false;
+            }
+            case LK_TIMEOUT: {
+                uint8_t next = (s_timeout_profile >= 7) ? 1 : (uint8_t)(s_timeout_profile + 1);
+                save_timeout_profile(next);
+                start_double_blink();
+                return false;
+            }
             default:
                 break;
         }
@@ -582,9 +704,103 @@ void keyboard_post_init_user(void) {
     wireless_init();
     set_transport(TRANSPORT_USB);
 
+    /* Restore stock-style inactivity timeout profile from EEPROM. */
+    load_timeout_profile();
+
     /* Starting base layer: Win (layer 0). Mac mode is reachable
      * via LK_MACSWITCH on LALT (Win Fn) which toggles to layer 2. */
     default_layer_set((layer_state_t)1 << 0);
+}
+
+/* ============================================================
+ * Raw HID (VIA custom command) endpoints — my-lucky only.
+ *
+ * 0x30: battery status   [0x30, percent, charging, transport,
+ *                         module_state, valid]
+ * 0x31: system status    [0x31, transport, current_dev, module_state,
+ *                         fw_version, charge_present, charge_done,
+ *                         lpwr_state, timeout_profile, timeout_ms x4]
+ * 0x32: provision current wireless slot [0x32, status, dev, state]
+ * 0x33: get/set timeout profile [0x33, status, profile, timeout_ms x4]
+ *        request data[1]: 0 = get, 1..7 = set.
+ * ============================================================ */
+bool via_command_user(uint8_t *data, uint8_t length) {
+    if (length < 32) {
+        return false;
+    }
+
+    uint8_t command = data[0];
+    uint8_t arg = data[1];
+    uint32_t timeout_ms;
+
+    switch (command) {
+        case 0x30: {
+            uint8_t level = *md_getp_bat();
+            bool charging = battery_is_charging();
+            memset(data, 0, length);
+            data[0] = 0x30;
+            data[1] = level;
+            data[2] = charging ? 1 : 0;
+            data[3] = (uint8_t)get_transport();
+            data[4] = *md_getp_state();
+            /* On battery, a real 0% is valid. On USB charging, 0 is the
+             * mains sentinel and not a real report. */
+            data[5] = (!charging || level > 0) ? 1 : 0;
+            raw_hid_send(data, length);
+            return true;
+        }
+        case 0x31: {
+            timeout_ms = timeout_profile_to_ms(s_timeout_profile);
+            memset(data, 0, length);
+            data[0] = 0x31;
+            data[1] = (uint8_t)get_transport();
+            data[2] = wireless_get_current_devs();
+            data[3] = *md_getp_state();
+            data[4] = md_get_version();
+            data[5] = charge_present_pin() ? 1 : 0;
+            data[6] = charge_done_pin() ? 1 : 0;
+            data[7] = (uint8_t)lpwr_get_state();
+            data[8] = s_timeout_profile;
+            data[9] = (uint8_t)(timeout_ms & 0xFF);
+            data[10] = (uint8_t)((timeout_ms >> 8) & 0xFF);
+            data[11] = (uint8_t)((timeout_ms >> 16) & 0xFF);
+            data[12] = (uint8_t)((timeout_ms >> 24) & 0xFF);
+            raw_hid_send(data, length);
+            return true;
+        }
+        case 0x32: {
+            uint8_t dev = wireless_get_current_devs();
+            bool ok = provision_current_device();
+            memset(data, 0, length);
+            data[0] = 0x32;
+            data[1] = ok ? 0 : 1;
+            data[2] = dev;
+            data[3] = *md_getp_state();
+            raw_hid_send(data, length);
+            return true;
+        }
+        case 0x33: {
+            bool valid = true;
+            if (arg >= 1 && arg <= 7) {
+                save_timeout_profile(arg);
+            } else if (arg != 0) {
+                valid = false;
+            }
+            timeout_ms = timeout_profile_to_ms(s_timeout_profile);
+            memset(data, 0, length);
+            data[0] = 0x33;
+            data[1] = valid ? 0 : 2;
+            data[2] = s_timeout_profile;
+            data[3] = (uint8_t)(timeout_ms & 0xFF);
+            data[4] = (uint8_t)((timeout_ms >> 8) & 0xFF);
+            data[5] = (uint8_t)((timeout_ms >> 16) & 0xFF);
+            data[6] = (uint8_t)((timeout_ms >> 24) & 0xFF);
+            raw_hid_send(data, length);
+            return true;
+        }
+        default:
+            return false;
+    }
 }
 
 /* ============================================================

@@ -97,11 +97,29 @@ addresses in [`re-findings/FINDINGS.md`](re-findings/FINDINGS.md)).
   `0x5B 0x22` from the shared parser is normalized to this same sequence.
 - **Battery status LEDs.** `battery_color()` keeps the `my-lucky` scheme:
   green at full, off in the healthy band, orange when low, red at critical; charging
-  detection uses USB transport or PA7.
+  detection uses USB transport or PA7. Critical level (`<=10%`, not charging) slow-blinks
+  red (1 s period) instead of staying solid; the other bands remain static.
+- **Connection-state indication.** In wireless transport, pairing fast-blinks (100 ms
+  period) and a disconnected selected slot slow-blinks (1200 ms period) on the selected
+  device key (or the case strip if no key index is known); connected/USB stays off except
+  for the existing short switch/confirm blinks.
 - **`0x5B` status sub-codes.** Stock maps only `0x31`/`0x32`/`0x33`/`0x36` to connection
   states and ignores battery-threshold sub-codes `0x21`/`0x22`/`0x23`. The shared
   `module.c` still handles the battery-threshold sub-codes for other keymaps, but
   `my-lucky` relies on the raw `0x5C` path above.
+- **Explicit wireless provisioning (`LK_PROVISION`).** Layer 4 (reset/recovery) has
+  `LK_PROVISION` on **E**: for the currently selected BT/2.4G slot it calls
+  `wireless_devs_change(..., true)`, which sends clean (`A6 52`), the slot's BLE name
+  (`A6 A9`, from `MD_BT1_NAME`..`MD_BT5_NAME`) or for 2.4G the dongle
+  manufacturer/product/VID/PID (`AB/AC/AD` from `MD_DONGLE_*` and USB VID/PID), then
+  `A6 51` pair. It is intentionally explicit because it clears the existing bond and can
+  re-enumerate the 2.4G dongle. Normal device switching keeps `reset=false`. BLE/dongle
+  identity strings in `my-lucky/config.h` now match the stock names (`Lucky65 V3 BT-1..5`,
+  `LEKU` / `Lucky65 V3 2.4G`).
+- **Configurable inactivity timeout (`LK_TIMEOUT`).** Layer 4 key **R** cycles through
+  the stock profiles `1/3/5/10/20/30/5` minutes (`60000, 180000, 300000, 600000,
+  1200000, 1800000, 300000` ms; default profile 7 = 5 min). The selected profile is
+  persisted in QMK EEPROM user data and applied to `lpwr_set_timeout_value()` at boot.
 - **Sleep, wake and module power.** `my-lucky` enables PC11 UART RX wake (stock behavior;
   `LPWR_UART_WAKEUP_DISABLE` is not set), wakes on PA7 charger insertion via
   `lpwr_exti_init_hook()`, and implements stock connection-state idle handling:
@@ -118,10 +136,15 @@ addresses in [`re-findings/FINDINGS.md`](re-findings/FINDINGS.md)).
 
 - **On-keyboard:** the `my-lucky` keymap drives the 8-LED case indicator strip from the raw
   `md_getp_bat()` value and charge state (green/off/orange/red as above).
-- **RAW HID:** the current `my-lucky` binary does not implement the previously documented
-  `via_command_user` command `0x30` battery endpoint (`v3.c` handles `0x0B`, `0x14`, `0x15`,
-  `0x20`, `0x21`, and the default path returns false). The host scripts in
-  `tools/battery/` are only useful with a build/keymap that exposes such an endpoint.
+- **RAW HID / VIA:** `via_command_user()` is implemented in the keymap for custom
+  commands `0x30`–`0x33` (outside stock VIA IDs `0x01..0x15` and encoder `0x20/0x21`):
+  - `0x30`: battery status → `[0x30, percent, charging, transport, module_state, valid]`
+    (`tools/battery/battery_query.py` uses this)
+  - `0x31`: system status → `[0x31, transport, current_dev, module_state, fw_version,
+    charge_present, charge_done, lpwr_state, timeout_profile, timeout_ms ×4]`
+  - `0x32`: provision current wireless slot → `[0x32, status, current_dev, module_state]`
+  - `0x33`: get/set timeout profile: request `data[1]` = `0` get or `1..7` set →
+    `[0x33, status, profile, timeout_ms ×4]`
 - **Wireless transport (BT / 2.4G):** RAW HID is a USB mechanism and does not exist over BT
   or 2.4G. The module firmware exposes a **GATT Battery Service** (`0x180f`) to the BT host
   — BlueZ reports it (`bluetoothctl info` → "Battery Percentage", or a `keyboard_dev_*`
