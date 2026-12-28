@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include QMK_KEYBOARD_H
+#include "dynamic_keymap.h"
 #include "eeconfig.h"
 #include "raw_hid.h"
 #include "wireless.h"
@@ -69,7 +70,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 
     /* Layer 2 — Mac base. Mirrors layer 0 except bottom-row modifier roles
      * (Option/Command swap) and Fn remains on the same physical key. */
-    [2] = LAYOUT(KC_ESC, KC_1, KC_2, KC_3, KC_4, KC_5, KC_6, KC_7, KC_8, KC_9, KC_0, KC_MINS, KC_EQL, KC_BSPC, KC_DEL, KC_TAB, KC_Q, KC_W, KC_E, KC_R, KC_T, KC_Y, KC_U, KC_I, KC_O, KC_P, KC_LBRC, KC_RBRC, KC_BSLS, KC_HOME, KC_CAPS, KC_A, KC_S, KC_D, KC_F, KC_G, KC_H, KC_J, KC_K, KC_L, KC_SCLN, KC_QUOT, KC_BSLS, KC_ENT, KC_END, KC_LSFT, KC_Z, KC_X, KC_C, KC_V, KC_B, KC_N, KC_M, KC_COMM, KC_DOT, KC_SLSH, KC_RSFT, KC_UP, KC_NUBS, KC_LCTL, KC_LALT, KC_LGUI, KC_SPC, KC_SPC, KC_SPC, KC_MUTE, KC_RGUI, KC_RALT, MO(3), KC_LEFT, KC_DOWN, KC_RGHT),
+    [2] = LAYOUT(KC_ESC, KC_1, KC_2, KC_3, KC_4, KC_5, KC_6, KC_7, KC_8, KC_9, KC_0, KC_MINS, KC_EQL, KC_BSPC, KC_DEL, KC_TAB, KC_Q, KC_W, KC_E, KC_R, KC_T, KC_Y, KC_U, KC_I, KC_O, KC_P, KC_LBRC, KC_RBRC, KC_BSLS, KC_HOME, KC_CAPS, KC_A, KC_S, KC_D, KC_F, KC_G, KC_H, KC_J, KC_K, KC_L, KC_SCLN, KC_QUOT, KC_BSLS, KC_ENT, KC_END, KC_LSFT, KC_Z, KC_X, KC_C, KC_V, KC_B, KC_N, KC_M, KC_COMM, KC_DOT, KC_SLSH, KC_RSFT, KC_UP, KC_NUBS, KC_LCTL, KC_LALT, KC_LGUI, KC_SPC, KC_SPC, KC_SPC, KC_MUTE, KC_RALT, KC_RGUI, MO(3), KC_LEFT, KC_DOWN, KC_RGHT),
 
     /* Layer 3 — Mac Fn. Mirrors layer 1 exactly so behavior matches Windows. */
     [3] = LAYOUT(KC_GRV, KC_F1, KC_F2, KC_F3, KC_F4, KC_F5, KC_F6, KC_F7, KC_F8, KC_F9, KC_F10, KC_F11, KC_F12, EE_CLR, _______, RM_TOGG, LK_OUT_BT1, LK_OUT_BT2, LK_OUT_BT3, LK_OUT_2G4, LK_OUT_USB, _______, _______, _______, _______, _______, _______, _______, RM_NEXT, _______, _______, BL_TOGG, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, RM_NEXT, _______, _______, _______, _______, _______, _______, _______, _______, KC_MPLY, KC_MUTE, _______, _______, _______, MO(4), KC_VOLU, _______, LK_PAIR, GU_TOGG, LK_MACSWITCH, LK_OUT_BT5, LK_OUT_BT5, LK_OUT_BT5, _______, _______, _______, _______, KC_MPRV, KC_VOLD, KC_MNXT),
@@ -143,6 +144,10 @@ led_config_t g_led_config = {
 #define DISCONNECT_BLINK_PERIOD_MS 1200
 /* Slow critical-battery red blink: 1000 ms period (500 ms on / 500 ms off). */
 #define BAT_CRITICAL_BLINK_PERIOD_MS 1000
+/* Single mode-switch confirmation blink on the battery LED bar:
+ * blue for Win, red for Mac. 500 ms colour + 250 ms off. */
+#define MODE_BLINK_ON_MS  300
+#define MODE_BLINK_OFF_MS 150
 
 /* TEMPORARY — LED index sweep test. Set to 1 to light exactly one
  * per-key LED (white) at a time. Each keypress advances the index by 1
@@ -205,6 +210,16 @@ static const uint32_t timeout_profile_table[] = {
 };
 static uint8_t s_timeout_profile = 7;
 
+/* QMK keeps the live keymap in EEPROM whenever VIA/dynamic keymaps are enabled,
+ * so compiled layer changes do not appear after flashing unless that EEPROM
+ * image is refreshed. Byte 1 of eeconfig user data tracks the compiled keymap
+ * revision; bumping it triggers dynamic_keymap_reset() once after flashing.
+ * Byte 0 remains the inactivity timeout profile. */
+#define EECONFIG_USER_PROFILE_MASK       0x000000FFu
+#define EECONFIG_USER_KEYMAP_REV_SHIFT   8
+#define EECONFIG_USER_KEYMAP_REV_MASK    0x0000FF00u
+#define KEYMAP_EEPROM_REVISION           1u
+
 static inline bool charge_present_pin(void) {
     return gpio_read_pin(BAT_CHARGE_PRESENT_PIN);
 }
@@ -242,7 +257,20 @@ static void save_timeout_profile(uint8_t profile) {
         return;
     }
     apply_timeout_profile(profile);
-    eeconfig_update_user((uint32_t)profile);
+    uint32_t user = eeconfig_read_user();
+    user = (user & ~EECONFIG_USER_PROFILE_MASK) | profile;
+    eeconfig_update_user(user);
+}
+
+static void sync_keymap_eeprom_revision(void) {
+    uint32_t user = eeconfig_read_user();
+    uint8_t  rev  = (uint8_t)((user & EECONFIG_USER_KEYMAP_REV_MASK) >> EECONFIG_USER_KEYMAP_REV_SHIFT);
+    if (rev != KEYMAP_EEPROM_REVISION) {
+        dynamic_keymap_reset();
+        user = (user & ~EECONFIG_USER_KEYMAP_REV_MASK) |
+               ((uint32_t)KEYMAP_EEPROM_REVISION << EECONFIG_USER_KEYMAP_REV_SHIFT);
+        eeconfig_update_user(user);
+    }
 }
 
 
@@ -282,12 +310,28 @@ static inline bool is_pairable_dev_keycode(uint16_t keycode) {
     return keycode == LK_OUT_BT1 || keycode == LK_OUT_BT2 || keycode == LK_OUT_BT3 || keycode == LK_OUT_BT4 || keycode == LK_OUT_BT5 || keycode == LK_OUT_2G4;
 }
 
+static bool     s_mode_blink_active = false;
+static uint32_t s_mode_blink_start  = 0;
+static uint8_t  s_mode_blink_r      = 0;
+static uint8_t  s_mode_blink_g      = 0;
+static uint8_t  s_mode_blink_b      = 0;
+
 static bool mac_mode_active(void) {
     return get_highest_layer(default_layer_state) == 2;
 }
 
+static void start_mode_blink(bool mac_mode) {
+    s_mode_blink_r = mac_mode ? 255 : 0;
+    s_mode_blink_g = 0;
+    s_mode_blink_b = mac_mode ? 0 : 255;
+    s_mode_blink_start  = timer_read32();
+    s_mode_blink_active = true;
+}
+
 static void toggle_mac_mode(void) {
-    default_layer_set(mac_mode_active() ? ((layer_state_t)1 << 0) : ((layer_state_t)1 << 2));
+    bool next_mac = !mac_mode_active();
+    default_layer_set(next_mac ? ((layer_state_t)1 << 2) : ((layer_state_t)1 << 0));
+    start_mode_blink(next_mac);
 }
 
 /* Fn + Left Ctrl + Left arrow chord state (physical positions 4,0 and 4,12). */
@@ -407,6 +451,23 @@ static void indicator_render(uint8_t led_min, uint8_t led_max) {
             r = 0;
             g = 0;
             b = 255;
+        }
+    }
+
+    /* One-shot Win/Mac confirmation on the battery strip. Applied after
+     * normal battery/connection colours so full-charge green cannot mask it. */
+    if (s_mode_blink_active) {
+        uint32_t elapsed = timer_elapsed32(s_mode_blink_start);
+        if (elapsed >= (MODE_BLINK_ON_MS + MODE_BLINK_OFF_MS)) {
+            s_mode_blink_active = false;
+        } else if (elapsed < MODE_BLINK_ON_MS) {
+            r = s_mode_blink_r;
+            g = s_mode_blink_g;
+            b = s_mode_blink_b;
+        } else {
+            r = 0;
+            g = 0;
+            b = 0;
         }
     }
 
@@ -646,9 +707,8 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         if (record->event.pressed) {
             if (fn_active && s_chord_ctrl_down) {
                 toggle_mac_mode();
-                s_chord_triggered    = true;
+                s_chord_triggered     = true;
                 s_chord_left_consumed = true;
-                start_double_blink();
                 return false;
             }
         } else if (s_chord_left_consumed) {
@@ -758,7 +818,9 @@ void keyboard_post_init_user(void) {
     wireless_init();
     set_transport(TRANSPORT_USB);
 
-    /* Restore stock-style inactivity timeout profile from EEPROM. */
+    /* Refresh EEPROM dynamic keymap when compiled layers changed, then
+     * restore the stock-style inactivity timeout profile. */
+    sync_keymap_eeprom_revision();
     load_timeout_profile();
 
     /* Starting base layer: Win (layer 0). Mac mode is reachable
