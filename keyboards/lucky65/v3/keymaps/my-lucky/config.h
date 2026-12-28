@@ -10,12 +10,13 @@
 #define RGB_MATRIX_DEFAULT_SPD 0
 #define RGB_MATRIX_DEFAULT_FLAGS LED_FLAG_ALL
 
-/* 80 LEDs on the WS2812 chain: the 8 case/battery indicator LEDs sit at
- * the START of the chain (indices 0-7), followed by the 72 per-key LEDs
- * (indices 8-79). This overrides the 72-LED keyboard.json mapping, which
- * does not model the indicators. See keymap.c's g_led_config override. */
+/* 82 LEDs on the WS2812 chain: the 8 case/battery indicator LEDs sit at
+ * the START of the chain (indices 0-7), followed by 74 main-area LEDs
+ * (indices 8-81: 71 per-key + 3 below-switch at 23/54/59). The physical
+ * chain order does not match keyboard.json. See keymap.c's corrected
+ * g_led_config and the swept mapping in readme.md. */
 #undef RGB_MATRIX_LED_COUNT
-#define RGB_MATRIX_LED_COUNT 80
+#define RGB_MATRIX_LED_COUNT 82
 
 /* Battery indicator LEDs (indices into g_led_config). */
 #define BAT_INDICATOR_LED_COUNT 8
